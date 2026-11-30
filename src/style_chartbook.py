@@ -1,5 +1,6 @@
 """Apply the project's presentation to the generated ChartBook Pages site."""
 
+import csv
 import os
 import re
 import shutil
@@ -16,7 +17,7 @@ SHORT_DATA_LABELS = {
     "replication_scorecard": "Scorecard",
 }
 NAV_GROUPS = {
-    "Pipeline Charts": "Charts",
+    "Pipeline Charts": "Results",
     "Pipeline Dataframes": "Data",
     "Pipeline Models": "Models",
     "Pipeline Files": "Files",
@@ -26,6 +27,8 @@ EMOJI = re.compile(
     r"(?:\u200d[\U0001F000-\U0001FAFF\u2600-\u27BF]\ufe0f?)*"
 )
 RASTER_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+DIAGNOSTIC_CHARTS = {"scorecard", "validation_coverage"}
+DECIMAL = re.compile(r"[+-]?\d+(?:\.\d+(?:[eE][+-]?\d+)?|[eE][+-]?\d+)")
 
 
 def relative_url(target, page):
@@ -41,7 +44,7 @@ def style_navigation(soup):
         caption.string = NAV_GROUPS.get(label, label)
     for label in soup.select(".bd-sidebar-primary nav a, article .toctree-wrapper a, .prev-next-title"):
         if label.get_text(strip=True) == "Chart List":
-            label.string = "Chart gallery"
+            label.string = "Exhibits"
             continue
         identifier = label.find("code")
         if identifier is None or not label.get_text().startswith("Dataframe:"):
@@ -96,13 +99,14 @@ def style_chart(soup, page, asset, name):
     frame.insert_after(link)
 
 
-def style_gallery(soup, page, charts):
+def style_exhibits(soup, page, charts, tables):
     gallery = soup.select_one("article ul.postlist")
     if gallery is None:
         raise ValueError(f"Chart list not found in {page}")
     for heading in soup.find_all("h1"):
         if heading.contents and heading.contents[0] == "Chart List":
-            heading.contents[0].replace_with("Chart gallery")
+            heading.contents[0].replace_with("Exhibits")
+    soup.title.string = soup.title.get_text().replace("Chart List", "Exhibits", 1)
     gallery["class"].append("iti-gallery")
     for link in gallery.select(".ablog-post-title > a"):
         chart_id = Path(urlsplit(link["href"]).path).stem.rsplit(".", 1)[-1]
@@ -116,6 +120,74 @@ def style_gallery(soup, page, charts):
     if len(gallery.select(".iti-chart-preview")) != len(charts):
         raise ValueError("The Chart List does not contain every registered image")
 
+    jump = soup.new_tag("nav", attrs={"class": "iti-hero-links iti-exhibit-jump",
+                                    "aria-label": "Exhibit sections"})
+    gallery.insert_before(jump)
+    sections = {}
+    for title in ("Tables", "Figures", "Diagnostics"):
+        target = title.lower()
+        link = soup.new_tag("a", href=f"#{target}")
+        link.string = title
+        jump.append(link)
+        section = soup.new_tag("section", id=target)
+        heading = soup.new_tag("h2")
+        heading.string = title
+        section.append(heading)
+        gallery.insert_before(section)
+        sections[target] = section
+
+    table_list = soup.new_tag("ul", attrs={"class": "iti-exhibit-tables"})
+    sections["tables"].append(table_list)
+    for target, entry in tables.items():
+        row = soup.new_tag("li")
+        link = soup.new_tag("a", href=relative_url(target, page))
+        link.string = entry["name"]
+        row.append(link)
+        description = soup.new_tag("p")
+        description.string = entry["description"]
+        row.append(description)
+        table_list.append(row)
+
+    diagnostics = soup.new_tag("ul", attrs={"class": "iti-gallery"})
+    sections["diagnostics"].append(diagnostics)
+    for link in gallery.select(".ablog-post-title > a"):
+        chart_id = Path(urlsplit(link["href"]).path).stem.rsplit(".", 1)[-1]
+        if chart_id in DIAGNOSTIC_CHARTS:
+            diagnostics.append(link.find_parent("li").extract())
+    sections["figures"].append(gallery.extract())
+
+
+def style_result_table(soup, page, entry):
+    glimpse = soup.select_one("article section#dataframe-glimpse")
+    if glimpse is None:
+        raise ValueError(f"Dataframe preview not found in {page}")
+    heading = glimpse.find("h2")
+    heading.contents[0].replace_with("Results")
+    for element in list(heading.next_siblings):
+        element.extract()
+    back = soup.new_tag("a", href=relative_url(SITE / "cb/charts.html", page) + "#tables")
+    back.string = "All tables"
+    heading.insert_before(back)
+
+    table = soup.new_tag("table", attrs={"class": "table iti-results"})
+    header = soup.new_tag("thead")
+    body = soup.new_tag("tbody")
+    table.extend((header, body))
+    with (ROOT / entry["path"]).open(newline="", encoding="utf-8") as stream:
+        rows = csv.reader(stream)
+        for index, values in enumerate(rows):
+            row = soup.new_tag("tr")
+            for value in values:
+                cell = soup.new_tag("td") if index else soup.new_tag("th", scope="col")
+                cell.string = value
+                if index and DECIMAL.fullmatch(value):
+                    cell.string = format(float(value), ".6g")
+                    if cell.string != value:
+                        cell["title"] = value
+                row.append(cell)
+            (body if index else header).append(row)
+    glimpse.append(table)
+
 
 def style_home(soup, project):
     title = soup.select_one("article h1")
@@ -126,7 +198,7 @@ def style_home(soup, project):
     links = soup.new_tag("nav", attrs={"class": "iti-hero-links", "aria-label": "Explore the project"})
     old_charts = soup.select_one("article ul.postlist a")
     for label, href in [
-        ("Browse charts", "cb/charts.html"),
+        ("Browse exhibits", "cb/charts.html"),
         ("Project notes", "project_overview.html"),
     ]:
         link = soup.new_tag("a", href=href)
@@ -152,6 +224,12 @@ def main():
     stylesheet = SITE / "_static" / "iti.css"
     if not stylesheet.is_file():
         raise FileNotFoundError(stylesheet)
+    table_pages = {path.stem: path for path in SITE.glob("cb/dataframes/*/*.html")}
+    table_ids = sorted(
+        (key for key in manifest["dataframes"] if re.fullmatch(r"table[0-9]+", key)),
+        key=lambda key: int(key.removeprefix("table")),
+    )
+    tables = {table_pages[key]: manifest["dataframes"][key] for key in table_ids}
     rendered = set()
     for path in SITE.rglob("*.html"):
         if path.relative_to(SITE).parts[0] in {"_static", "_downloads", "_sources"}:
@@ -164,16 +242,18 @@ def main():
                 node.replace_with(EMOJI.sub("", node))
         soup.head.append(soup.new_tag("link", rel="stylesheet", href=relative_url(stylesheet, path)))
         style_navigation(soup)
-        style_tables(soup)
         if path == SITE / "index.html":
             style_home(soup, manifest["project"])
         elif path == SITE / "cb" / "charts.html":
-            style_gallery(soup, path, charts)
+            style_exhibits(soup, path, charts, tables)
+        elif path in tables:
+            style_result_table(soup, path, tables[path])
         elif path.parent == SITE / "cb" / "charts":
             chart_id = path.stem.rsplit(".", 1)[-1]
             if chart_id in charts:
                 style_chart(soup, path, *charts[chart_id])
                 rendered.add(chart_id)
+        style_tables(soup)
         path.write_text(str(soup), encoding="utf-8")
     if missing := charts.keys() - rendered:
         raise ValueError(f"Chart pages not found: {', '.join(sorted(missing))}")

@@ -26,6 +26,38 @@ pull_method = "src/replication_scorecard.py"
 path = "_output/report/scorecard.csv"
 docs = "Built by src/replication_scorecard.py from the committed replication outputs and the published values transcribed in src/paper_values.py. Status is 'pass' when the estimate has the paper's sign and ours/paper is in [1/3, 3]; when the paper's own estimate is insignificant we only require the same sign or an insignificant estimate. Rows marked 'not comparable' have different units by construction."
 
+[dataframes.table1]
+name = "Table 1: descriptive statistics"
+description = "Summary statistics for the available feature sample, with project and author ITI benchmarks."
+sources = ["Project ITI(13D) scores", "Authors' posted ITI (original vintage)", "Reconstructed Schedule 13D labels", "CRSP daily", "WRDS intraday features"]
+pull_method = "doit tables"
+path = "_output/replication/table1.csv"
+docs = "Descriptive statistics over the bounded feature sample, with an overlap comparison for author and project ITI scores."
+
+[dataframes.table2]
+name = "Table 2: 13D trades and turnover"
+description = "Filing fixed-effects estimates for 13D trade days and filer share turnover."
+sources = ["Project ITI(13D) held-out predictions", "Reconstructed Schedule 13D labels", "CRSP daily", "WRDS intraday features"]
+pull_method = "doit tables"
+path = "_output/replication/table2.csv"
+docs = "Regressions use project held-out ITI. The turnover outcome divides filer shares traded by shares outstanding."
+
+[dataframes.table3]
+name = "Table 3: ITI by feature group"
+description = "Out-of-fold estimates from the liquidity, returns, volatility, and volume models."
+sources = ["Project feature-group ITI predictions", "Reconstructed Schedule 13D labels"]
+pull_method = "doit table3"
+path = "_output/replication/table3.csv"
+docs = "Each feature-group model uses the full model's 13D sample and outer folds. Predictions are evaluated on held-out filings."
+
+[dataframes.table4]
+name = "Table 4: turnover-matched 13D trades"
+description = "Within-filing comparisons of trade and non-trade days matched on CRSP turnover."
+sources = ["Project ITI(13D) held-out predictions", "Reconstructed Schedule 13D labels", "CRSP daily", "WRDS intraday features"]
+pull_method = "doit tables"
+path = "_output/replication/table4.csv"
+docs = "Pairs are formed within each filing without replacement, using a maximum turnover difference of 0.00002."
+
 [dataframes.table5]
 name = "Table 5: return reversal and ITI(13D)"
 description = "Next-day return on today's return, ITI(13D) and interactions; date FE, stock/date clustered."
@@ -36,7 +68,7 @@ docs = "Coefficient and t-statistic per regression column. Column '2 (col 3 samp
 
 [dataframes.table10]
 name = "Table 10: ITI and next-month returns"
-description = "Weekly panel regressions of next-month returns on prior-week ITI measures; week FE, stock/week clustered."
+description = "Weekly panel regressions of next-month returns on prior-week ITI measures. Columns 1–5 are available."
 sources = ["CRSP daily stock file", "CRSP delistings", "Fama-French daily factors", "Authors' posted ITI (original vintage)"]
 pull_method = "src/build_panel.py then src/replicate_exhibits.py table10"
 path = "_output/replication/table10.csv"
