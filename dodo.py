@@ -5,6 +5,7 @@ summary. This is not yet an implementation of all thirteen screenshot targets.
 """
 
 import sys
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
@@ -345,30 +346,123 @@ def task_replication_notebook():
     }
 
 
+# Report exhibits read only committed _output/ files, so they rebuild from a
+# clean clone without WRDS access.
+REPORT_DIR = Path("_output/report")
+REPLICATION_CSVS = [REPLICATION / f for f in [
+    "table5.csv", "table10.csv", "table11.csv", "figure1.csv", "figure2.csv",
+    "figure4a.csv", "figure4b.csv", "figureIA5.csv"]]
+VALIDATION_INPUTS = [Path("_output/13d_label_validation.md"), *[Path("_output/ml_model") / f for f in [
+    "pilot_volume_reconciliation.csv", "available_input_attrition.csv",
+    "comparison_coverage.csv", "agreement_by_year.csv"]]]
+
+
+REPORT_FIGURES = [Path("_output") / f for f in [
+    "replication/figure1.png", "replication/figure2.png", "replication/figure3.png",
+    "replication/figure4a.png", "replication/figure4b.png", "replication/figureIA5.png",
+    "figure_04c_preview.png", "13d_filing_car.png"]]
+
+
+def committed_outputs_unchanged(paths):
+    """Rerun when committed outputs change, without making them file_dep.
+
+    These files are targets of data-dependent tasks (replication, iti_figures,
+    bfkr_preview, 13d_validation); listing them as file_dep would make doit try
+    to rebuild them from WRDS data. The hash is computed when the task is
+    checked, not when dodo.py loads, so a producer that rewrites a file earlier
+    in the same run makes the consumer rerun.
+    """
+    import json
+    from hashlib import md5
+
+    def check(task, values):
+        hashes = {str(p): md5(Path(p).read_bytes()).hexdigest() if Path(p).exists() else None
+                  for p in paths}
+        digest = md5(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
+        task.value_savers.append(lambda: {"outputs_digest": digest})
+        return values.get("outputs_digest") == digest
+    return check
+
+
+def task_scorecard():
+    """Score every replicated number against the paper with the fixed tolerance."""
+    return {
+        "actions": [python_action("src/replication_scorecard.py")],
+        "file_dep": ["src/replication_scorecard.py", "src/paper_values.py"],
+        "uptodate": [committed_outputs_unchanged([*REPLICATION_CSVS, "_output/figure_04c_preview.csv",
+                                                  "_output/ml_model/model_performance.csv"])],
+        "targets": [REPORT_DIR / f for f in ["scorecard.csv", "scorecard.tex", "scorecard.png", "scorecard.json"]],
+    }
+
+
+def task_validation_exhibits():
+    """Data-validation table and coverage figure from committed validation outputs."""
+    return {
+        "actions": [python_action("src/validation_exhibits.py")],
+        "file_dep": ["src/validation_exhibits.py"],
+        "uptodate": [committed_outputs_unchanged(VALIDATION_INPUTS)],
+        "targets": [REPORT_DIR / f for f in ["validation_table.tex", "validation_coverage.png",
+                                             "validation_summary.json"]],
+    }
+
+
+def task_report_tables():
+    """Ours-vs-paper LaTeX tables and the number macros quoted in the report."""
+    return {
+        "actions": [python_action("src/report_latex_tables.py")],
+        "file_dep": ["src/report_latex_tables.py", "src/paper_values.py",
+                     REPORT_DIR / "scorecard.json", REPORT_DIR / "validation_summary.json"],
+        "uptodate": [committed_outputs_unchanged([*REPLICATION_CSVS, "_output/ml_model/model_performance.csv",
+                                                  "_output/ml_model/agreement_overall.csv"])],
+        "targets": [REPORT_DIR / f for f in ["table5.tex", "table10.tex", "table11.tex", "stats.tex"]],
+    }
+
+
 def task_report():
     """Compile the project report (requires latexmk and a LaTeX distribution)."""
     return {
         "actions": ["latexmk -pdf -halt-on-error -cd reports/report.tex"],
         "file_dep": ["reports/report.tex", "reports/bibliography.bib", ".latexmkrc",
-                     *sorted(Path("reports").rglob("*.tex"))],
+                     REPORT_DIR / "scorecard.tex", REPORT_DIR / "scorecard.png",
+                     REPORT_DIR / "validation_table.tex", REPORT_DIR / "validation_coverage.png",
+                     REPORT_DIR / "table5.tex", REPORT_DIR / "table10.tex",
+                     REPORT_DIR / "table11.tex", REPORT_DIR / "stats.tex"],
+        # Figures included directly from _output/ (produced by data tasks).
+        "uptodate": [committed_outputs_unchanged(REPORT_FIGURES)],
         "targets": ["reports/report.pdf"],
         "clean": True,
     }
 
 
+def task_publish():
+    """Clean-clone build: scorecard, validation exhibits, tests and report; no data needed."""
+    return {"actions": None, "task_dep": ["report", "tests"]}
+
+
 def task_build_chartbook_site():
-    """Build the project site from its metadata and documentation."""
+    """Build the public project site into docs/ from committed outputs; no data needed."""
+    def exhibits_unchanged(task, values):
+        manifest = tomllib.loads(Path("chartbook.toml").read_text(encoding="utf-8"))
+        exhibits = [
+            Path(entry["path"])
+            for section in ("charts", "dataframes", "notebooks")
+            for entry in manifest[section].values()
+        ]
+        return committed_outputs_unchanged(exhibits)(task, values)
+
     return {
-        "actions": ["chartbook docs build -f"],
+        "actions": ["chartbook docs build -f", python_action("src/style_chartbook.py")],
         "file_dep": [
             "README.md",
             "chartbook.toml",
-            "_output/build_summary.md",
-            THIRTEEN_D / "labels_daily.parquet",
+            "src/style_chartbook.py",
+            "docs_src/site/_static/iti.css",
+            REPORT_DIR / "scorecard.png",
+            REPORT_DIR / "validation_coverage.png",
             *sorted(Path("docs_src").rglob("*.md")),
         ],
-        "targets": ["docs/index.html"],
-        "task_dep": ["build_summary"],
+        "uptodate": [exhibits_unchanged],
+        "targets": ["docs/index.html", "docs/cb/charts.html", "docs/_static/iti.css"],
         "clean": True,
     }
 
@@ -437,3 +531,44 @@ def task_iti_figures():
                     REPLICATION / "figure3.pdf", REPLICATION / "figures1_3_comparison.md",
                     REPLICATION / "figures1_3_manifest.json"],
     }
+
+
+def task_tables():
+    """Build Tables 1, 2 and 4 from the saved ML run, 13D labels and daily panel."""
+    return {
+        "actions": [python_action("src/replicate_tables.py", "table1", "table2", "table4")],
+        "file_dep": ["src/replicate_tables.py", "src/regress.py", "src/paper_values.py",
+                     "src/replicate_iti_figures.py"],
+        # Like iti_figures: model artifacts are checked by the script, not listed
+        # as file_dep, so doit never retrains XGBoost to rebuild a table.
+        "uptodate": [False],
+        "targets": [*[REPLICATION / f"table{n}.csv" for n in (1, 2, 4)],
+                    REPLICATION / "table1_coverage.json", REPLICATION / "table2_turnover_diagnostics.csv",
+                    REPLICATION / "table2_turnover_sensitivity.csv"],
+    }
+
+
+def task_iti_train_groups():
+    """Explicit: train the four feature-group ITIs for Table 3 (four extra model fits)."""
+    return {"actions": [python_action("src/train_iti_groups.py")],
+            "file_dep": ["src/train_iti_groups.py", "src/train_iti.py", "src/iti_features.py"],
+            "targets": [ML_DATA / "group_oof_predictions.parquet", ML_DATA / "group_models.json"],
+            "uptodate": [False]}
+
+
+def task_table3():
+    """Build Table 3 from the saved group ITIs; run `doit iti_train_groups` first."""
+    return {"actions": [python_action("src/replicate_tables.py", "table3")],
+            "file_dep": ["src/replicate_tables.py", "src/regress.py"],
+            "uptodate": [False],
+            "targets": [REPLICATION / "table3.csv"]}
+
+
+def task_tables_report():
+    """Validate completed Tables 1–4 and summarize published comparisons."""
+    return {"actions": [python_action("src/report_tables.py")],
+            "file_dep": ["src/report_tables.py", "src/paper_values.py"],
+            "uptodate": [False],
+            "targets": [REPLICATION / "tables_comparison.md", REPLICATION / "tables_comparison.csv",
+                        REPLICATION / "table1_comparison.csv", REPLICATION / "table3_model_performance.csv",
+                        REPLICATION / "tables_manifest.json"]}
