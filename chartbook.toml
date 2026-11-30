@@ -21,7 +21,7 @@ path = "_output/01_iti_replication.ipynb"
 [dataframes.replication_scorecard]
 name = "Replication scorecard"
 description = "Every replicated number next to the published value, with the ratio and pass/fail under the fixed tolerance (same sign, within a factor of 3)."
-sources = ["_output/replication/*.csv", "_output/figure_04c_preview.csv", "_output/ml_model/model_performance.csv", "Paper tables (src/paper_values.py)"]
+sources = ["_output/replication/*.csv", "_output/ml_model/model_performance.csv", "Paper tables (src/paper_values.py)"]
 pull_method = "src/replication_scorecard.py"
 path = "_output/report/scorecard.csv"
 docs = "Built by src/replication_scorecard.py from the committed replication outputs and the published values transcribed in src/paper_values.py. Status is 'pass' when the estimate has the paper's sign and ours/paper is in [1/3, 3]; when the paper's own estimate is insignificant we only require the same sign or an insignificant estimate. Rows marked 'not comparable' have different units by construction."
@@ -62,9 +62,25 @@ docs = "Project regressions use a common sample per year; paper columns are digi
 name = "Figure 4(a): ITI around earnings"
 description = "Event-day coefficients of ITI(13D) around earnings announcements, stock FE, two-way clustered."
 sources = ["Compustat quarterly earnings dates", "CRSP-Compustat links", "Authors' posted ITI (original vintage)"]
-pull_method = "src/replicate_exhibits.py fig4"
+pull_method = "doit figure4_ab"
 path = "_output/replication/figure4a.csv"
 docs = "Day 0 is the higher-volume of the reported date and the next trading day."
+
+[dataframes.figure4b]
+name = "Figure 4(b): ITI by earnings surprise"
+description = "Event-day ITI(13D) coefficients for the top and bottom quartiles of absolute announcement returns."
+sources = ["Compustat quarterly earnings dates", "CRSP-Compustat links", "Authors' posted ITI (original vintage)"]
+pull_method = "doit figure4_ab"
+path = "_output/replication/figure4b.csv"
+docs = "Separate stock fixed-effects regressions for large and small earnings surprises. Standard errors are clustered by stock and date."
+
+[dataframes.figure4c]
+name = "Figure 4(c): ITI around firm news"
+description = "Event-day ITI(impatient) coefficients for firm news days over 2005–2015, excluding earnings windows."
+sources = ["BFKR firm news classifications", "Compustat quarterly earnings dates", "CRSP-Compustat links", "Authors' posted ITI (original vintage)"]
+pull_method = "doit figure4_c"
+path = "_output/replication/figure4c.csv"
+docs = "The sample uses volume-adjusted earnings dates for the exclusion window and the available control screen."
 
 [dataframes.figureIA5]
 name = "Figure IA.5: ITI around M&A announcements"
@@ -110,7 +126,21 @@ name = "Figure 4(a): ITI around earnings announcements"
 description = "ITI rises two days before, peaks on day 0, and decays, as in the paper."
 dataframe = "figure4a"
 path = "_output/replication/figure4a.png"
-docs = "Built by src/replicate_exhibits.py. Error bars are 95% intervals; dashed line is the paper's curve read off the figure."
+docs = "Bands show plus or minus two clustered standard errors. The dashed line is the published curve."
+
+[charts.figure4b]
+name = "Figure 4(b): ITI by earnings surprise"
+description = "ITI rises more on announcement days with larger absolute stock returns."
+dataframe = "figure4b"
+path = "_output/replication/figure4b.png"
+docs = "Bands show plus or minus two clustered standard errors. Dashed lines are the published curves."
+
+[charts.figure4c]
+name = "Figure 4(c): ITI around firm news"
+description = "ITI(impatient) peaks on firm news days outside earnings windows."
+dataframe = "figure4c"
+path = "_output/replication/figure4c.png"
+docs = "Bands show plus or minus two clustered standard errors. The dashed line is the published curve."
 
 [charts.figureIA5]
 name = "Figure IA.5: ITI around M&A announcements"

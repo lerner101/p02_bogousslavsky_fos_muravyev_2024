@@ -27,10 +27,10 @@ covers the bounded feature sample rather than the full market universe.
 
 Source-data acquisition covers a working target of 2005–2019, with 2004 warm-up
 history. Schedule 13D extraction, label construction and validation code are
-implemented; independent label verification remains outstanding. BFKR news
-linking and a preliminary Figure 4(c) regression are implemented. Full-universe
-scoring, additional trained ITI variants, and final event/pricing replications
-remain unfinished; no complete screenshot replication is claimed.
+implemented; independent label verification remains outstanding. Figure 4(a)–(c)
+has been replicated on the available sample. See the [Figure 4 comparison](https://github.com/lerner101/p02_bogousslavsky_fos_muravyev_2024/blob/main/_output/replication/figure4_comparison.md) for results and sample differences.
+Full-universe scoring, additional trained ITI variants, and parts of the pricing
+replication remain unfinished.
 
 See the [data acquisition inventory](docs_src/site/project_overview/data_acquisition.md)
 for sources, collection commands, coverage, and remaining gaps.
@@ -126,7 +126,8 @@ doit fetch_public                    # Explicit public downloads, including BFKR
 doit prepare_public                  # Rebuild prepared public inputs from local archives
 doit collect_wrds                    # Explicit licensed WRDS collection; own access required
 python src/prepare_bfkr_news.py       # Link the locally supplied BFKR news CSV
-doit bfkr_preview                    # Preliminary Figure 4(c); see limitations below
+doit figure4                         # Build all three Figure 4 panels using local inputs
+doit bfkr_preview                    # Earlier Figure 4(c) diagnostic
 doit iti_figures                     # Build Figures 1–3 from the saved ML run
 doit publish                         # Clean clone, no data: scorecard, validation, tests, report
 doit build_chartbook_site            # Clean clone, no data: public site into docs/
