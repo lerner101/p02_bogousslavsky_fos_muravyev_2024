@@ -351,7 +351,7 @@ def task_replication_notebook():
 REPORT_DIR = Path("_output/report")
 REPLICATION_CSVS = [REPLICATION / f for f in [
     "table5.csv", "table10.csv", "table11.csv", "figure1.csv", "figure2.csv",
-    "figure4a.csv", "figure4b.csv", "figureIA5.csv"]]
+    "figure4a.csv", "figure4b.csv", "figure4c.csv", "figureIA5.csv"]]
 VALIDATION_INPUTS = [Path("_output/13d_label_validation.md"), *[Path("_output/ml_model") / f for f in [
     "pilot_volume_reconciliation.csv", "available_input_attrition.csv",
     "comparison_coverage.csv", "agreement_by_year.csv"]]]
@@ -389,7 +389,7 @@ def task_scorecard():
     return {
         "actions": [python_action("src/replication_scorecard.py")],
         "file_dep": ["src/replication_scorecard.py", "src/paper_values.py"],
-        "uptodate": [committed_outputs_unchanged([*REPLICATION_CSVS, "_output/figure_04c_preview.csv",
+        "uptodate": [committed_outputs_unchanged([*REPLICATION_CSVS,
                                                   "_output/ml_model/model_performance.csv"])],
         "targets": [REPORT_DIR / f for f in ["scorecard.csv", "scorecard.tex", "scorecard.png", "scorecard.json"]],
     }

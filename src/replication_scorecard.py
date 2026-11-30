@@ -97,7 +97,7 @@ def event_rows(exhibit, csv, group, paper, days=(-2, -1, 0, 1, 2), day_col="day"
     t = t.set_index(day_col)[coef_col]
     all_days = pv.NEWS_DAYS if exhibit == "Figure 4(c)" else pv.DAYS
     ref = dict(zip(all_days, paper))
-    label = f"{group} " if group not in ("all", None) else ""
+    label = f"{group} " if group not in ("all", "all news", None) else ""
     return [row(exhibit, f"{label}day {d:+d}", t.get(d, np.nan), ref[d]) for d in days]
 
 
@@ -142,8 +142,7 @@ def build():
     rows += event_rows("Figure 4(a)", REPL / "figure4a.csv", "all", pv.FIG4A)
     rows += event_rows("Figure 4(b)", REPL / "figure4b.csv", "large", pv.FIG4B_LARGE, days=(-1, 0, 1))
     rows += event_rows("Figure 4(b)", REPL / "figure4b.csv", "small", pv.FIG4B_SMALL, days=(-1, 0, 1))
-    rows += event_rows("Figure 4(c)", OUTPUT / "figure_04c_preview.csv", None, pv.FIG4C,
-                       days=(-1, 0, 1), day_col="event_day", coef_col="coefficient")
+    rows += event_rows("Figure 4(c)", REPL / "figure4c.csv", "all news", pv.FIG4C, days=(-1, 0, 1))
     rows += event_rows("Figure IA.5", REPL / "figureIA5.csv", "all", pv.FIGIA5, days=(-1, 0, 1, 5))
     return pd.DataFrame(rows)
 
