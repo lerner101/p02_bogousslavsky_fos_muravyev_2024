@@ -1,0 +1,37 @@
+{
+  "full_period": [
+    "2006-07-01",
+    "2019-07-31"
+  ],
+  "sample_period": [
+    "2006-06-01",
+    "2010-12-31"
+  ],
+  "dsi_p90": 0.0021481030925990094,
+  "markit_linked_rows": 13253969,
+  "full_sample_spike_rate": 0.1,
+  "spikes_in_sample_period": 392812,
+  "spikes_drawn": 100000,
+  "sample_rows": 283152,
+  "spike_share": 0.4610562524721704,
+  "paper": {
+    "spikes_drawn": 100000,
+    "rows": 216979
+  },
+  "authors_overlap": {
+    "authors_sample_days": 218029,
+    "our_sample_days": 277208,
+    "overlap_days": 51544,
+    "recall": 0.236408918079705,
+    "precision": 0.1859397997171799,
+    "blank_rate_outside_our_sample": 0.05809232731852014
+  },
+  "authors_overlap_all_spikes": {
+    "authors_sample_days": 218029,
+    "our_sample_days": 923165,
+    "overlap_days": 172130,
+    "recall": 0.789482133110733,
+    "precision": 0.18645637562082618,
+    "blank_rate_outside_our_sample": 0.02067604481619091
+  }
+}

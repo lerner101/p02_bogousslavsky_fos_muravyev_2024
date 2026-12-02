@@ -64,8 +64,10 @@ def row(exhibit, item, ours, paper, paper_t=None, ours_t=None):
             "ours_t": ours_t, "paper_t": paper_t, "ratio": ratio, "status": status}
 
 
-def regression_rows(exhibit, csv, paper_table):
+def regression_rows(exhibit, csv, paper_table, spec=None):
     t = pd.read_csv(csv)
+    if spec is not None:
+        t = t[t.spec == spec]
     t["column"] = t.column.astype(str)
     rows = []
     for col, coefs in paper_table.items():
@@ -135,6 +137,10 @@ def build():
     rows = []
     rows += regression_rows("Table 5", REPL / "table5.csv", pv.TABLE5)
     rows += regression_rows("Table 10", REPL / "table10.csv", pv.TABLE10)
+    rows += regression_rows("Table 10(b)", REPL / "table10b.csv", pv.TABLE10B)
+    # Table 9 primary specification: our out-of-fold reduced-feature ITIs where the
+    # posted file is blank (see replicate_table9.py); BCL is not available.
+    rows += regression_rows("Table 9", REPL / "table9.csv", pv.TABLE9, spec="primary")
     rows += table11_rows()
     rows += figure1_rows()
     rows += figure2_rows()

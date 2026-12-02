@@ -68,11 +68,27 @@ docs = "Coefficient and t-statistic per regression column. Column '2 (col 3 samp
 
 [dataframes.table10]
 name = "Table 10: ITI and next-month returns"
-description = "Weekly panel regressions of next-month returns on prior-week ITI measures. Columns 1–5 are available."
-sources = ["CRSP daily stock file", "CRSP delistings", "Fama-French daily factors", "Authors' posted ITI (original vintage)"]
+description = "Weekly panel regressions of next-month returns on prior-week ITI measures, Panel (a) columns 1-6. Column 6 adds the Brown-Hillegeist annual PIN."
+sources = ["CRSP daily stock file", "CRSP delistings", "Fama-French daily factors", "WRDS Intraday Indicators", "Authors' posted ITI (original vintage)", "Brown-Hillegeist annual PIN (authors' replication ZIP)"]
 pull_method = "src/build_panel.py then src/replicate_exhibits.py table10"
 path = "_output/replication/table10.csv"
-docs = "Coefficient and t-statistic per regression column, 2005-01 to 2019-07."
+docs = "Coefficient and t-statistic per regression column, 2005-01 to 2019-07; column 6 covers 2005-2011 (PIN of the previous year)."
+
+[dataframes.table10b]
+name = "Table 10(b): ITI trained on insider buys or sells"
+description = "Next-month returns on prior-week ITI(insider, buy) and ITI(insider, sell), our reduced-feature models; week FE, stock/week clustered."
+sources = ["CRSP daily stock file", "WRDS Intraday Indicators", "Thomson Reuters Insider Filings (table 1)", "Fama-French daily factors"]
+pull_method = "doit insider_labels iid_features iti_train_reduced replication"
+path = "_output/replication/table10b.csv"
+docs = "Coefficients and t-statistics for columns 1-4, plus the column 3 test of equal buy and sell coefficients. See _output/replication/tables9_10_comparison.md."
+
+[dataframes.table9]
+name = "Table 9: ITI versus PIN-type measures"
+description = "Informed-trade indicators (13D patient/impatient, insider, short spike) on ITIs, PIN, APIN, GPIN, OWR and controls; NYSE 2005-2012."
+sources = ["CRSP daily stock file", "WRDS Intraday Indicators", "Thomson Reuters Insider Filings (table 1)", "Markit Securities Finance", "Edwin Hu daily PIN measures", "Authors' posted ITI (original vintage)"]
+pull_method = "doit insider_labels short_labels iid_features iti_train_reduced table9"
+path = "_output/replication/table9.csv"
+docs = "Three specifications (spec column): primary (our out-of-fold reduced-feature ITIs where the posted file is blank), all reduced, and posted ITIs outside the authors' training sample. BCL is not publicly available."
 
 [dataframes.table11]
 name = "Table 11: ITI decile portfolios"

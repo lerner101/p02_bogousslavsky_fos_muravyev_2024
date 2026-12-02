@@ -29,8 +29,14 @@ Source-data acquisition covers a working target of 2005–2019, with 2004 warm-u
 history. Schedule 13D extraction, label construction and validation code are
 implemented; independent label verification remains outstanding. Figure 4(a)–(c)
 has been replicated on the available sample. See the [Figure 4 comparison](https://github.com/lerner101/p02_bogousslavsky_fos_muravyev_2024/blob/main/_output/replication/figure4_comparison.md) for results and sample differences.
-Full-universe scoring, additional trained ITI variants, and parts of the pricing
-replication remain unfinished.
+Table 9 and Table 10 (Panel (a) column 6 and Panel (b)) are replicated with
+newly built opportunistic-insider and short-spike samples and seven
+reduced-feature ITIs (32 CRSP + Intraday Indicator features) that score every
+stock-day; the posted ITIs are blank on the authors' training samples, so
+these exhibits need our own out-of-fold scores. See the
+[Tables 9-10 comparison](_output/replication/tables9_10_comparison.md) for
+results and the reasons they differ from the paper (`doit insider_labels
+short_labels iid_features iti_train_reduced table9 replication`).
 
 See the [data acquisition inventory](docs_src/site/project_overview/data_acquisition.md)
 for sources, collection commands, coverage, and remaining gaps.

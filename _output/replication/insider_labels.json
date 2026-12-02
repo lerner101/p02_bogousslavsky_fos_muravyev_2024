@@ -1,0 +1,47 @@
+{
+  "period": [
+    "2007-01-01",
+    "2012-12-31"
+  ],
+  "classified_insider_years": 42838,
+  "opportunistic_share_of_classified": 0.7600728325318642,
+  "linked_trades": 1116239,
+  "trade_kinds": {
+    "unclassified": 788684,
+    "opportunistic": 184745,
+    "routine": 142810
+  },
+  "sample_rows": 381659,
+  "trade_day_share": 0.4575288411906964,
+  "buy_days": 33915,
+  "sell_days": 142511,
+  "buy_sample_rows": 78508,
+  "sell_sample_rows": 311135,
+  "paper": {
+    "rows": 779007,
+    "trade_day_share": 0.44,
+    "buy_days": 95464,
+    "sell_days": 260366,
+    "period": [
+      "1993-01-01",
+      "2012-12-31"
+    ]
+  },
+  "authors_overlap": {
+    "authors_sample_days": 213986,
+    "our_sample_days": 373405,
+    "overlap_days": 196637,
+    "recall": 0.9189246025440917,
+    "precision": 0.5266051606164888,
+    "blank_rate_outside_our_sample": 0.004902972078861292
+  },
+  "authors_overlap_strict_cmp": {
+    "authors_sample_days": 213986,
+    "our_sample_days": 96435,
+    "overlap_days": 43807,
+    "recall": 0.2047190003084314,
+    "precision": 0.45426453051278065,
+    "blank_rate_outside_our_sample": 0.04460276623693858
+  },
+  "strict_cmp_sample_rows": 98027
+}

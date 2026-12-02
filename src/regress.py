@@ -53,7 +53,15 @@ def fe_ols(df, y, xs, fe=None, cluster=()):
     se = np.sqrt(np.diag(vcov))
     r2 = 1 - resid @ resid / ((Y - Y.mean()) @ (Y - Y.mean()))
     table = pd.DataFrame({"coef": beta, "se": se, "t": beta / se}, index=list(xs))
-    return table, {"nobs": len(Y), "r2_within": r2}
+    n_fe = int(data[fe].nunique()) if fe else 0
+    return table, {"nobs": len(Y), "r2_within": r2, "n_fe": n_fe,
+                   "vcov": pd.DataFrame(vcov, index=list(xs), columns=list(xs))}
+
+
+def adjusted_within_r2(stats, k):
+    """Within R2 adjusted for k regressors and the absorbed fixed effects."""
+    n, g = stats["nobs"], stats["n_fe"]
+    return 1 - (1 - stats["r2_within"]) * (n - g) / (n - g - k)
 
 
 def newey_west_mean(series, lags=8, factors=None):

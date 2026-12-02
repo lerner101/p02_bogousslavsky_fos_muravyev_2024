@@ -27,8 +27,10 @@ def tex_name(s):
     return s.replace("%", r"\%").replace("*", r"$\times$").replace("_", r"\_")
 
 
-def regression_table(csv, paper, path, decimals=4):
+def regression_table(csv, paper, path, decimals=4, spec=None):
     t = pd.read_csv(csv)
+    if spec is not None:
+        t = t[t.spec == spec]
     t["column"] = t.column.astype(str)
     cols = [str(c) for c in paper]
     variables = list(dict.fromkeys(v for c in paper.values() for v in c))
@@ -84,6 +86,19 @@ def stats(path):
     f4a = pd.read_csv(REPL / "figure4a.csv").set_index("day")
     ia5 = pd.read_csv(REPL / "figureIA5.csv").set_index("day")
     f1 = pd.read_csv(REPL / "figure1.csv")
+    c6 = t10[t10.column == "6"].set_index("variable")
+    t10b = pd.read_csv(REPL / "table10b.csv")
+    t10b["column"] = t10b.column.astype(str)
+    b1 = t10b[(t10b.column == "1") & (t10b.variable == "ITI(insider, buy)")].iloc[0]
+    bs_p = t10b[t10b.variable == "p(buy = sell)"].coef.iloc[0]
+    t9 = pd.read_csv(REPL / "table9.csv")
+    t9 = t9[t9.spec == "primary"].set_index(["column", "variable"])
+    post9 = pd.read_csv(REPL / "table9.csv")
+    post9 = post9[post9.spec == "posted, outside authors' sample"].set_index(["column", "variable"])
+    ins = json.loads((REPL / "insider_labels.json").read_text())
+    sho = json.loads((REPL / "short_labels.json").read_text())
+    red = json.loads((OUTPUT / "iti_reduced" / "models.json").read_text())
+    cal = pd.read_csv(OUTPUT / "iti_reduced" / "calibration.csv").set_index("measure")
     macros = {
         "ScoreScored": card["scored"], "ScorePassed": card["passed"],
         "ScoreBand": f"{card['ratio_band']:g}",
@@ -104,6 +119,23 @@ def stats(path):
         "MinCoverage": f"{val['min_input_coverage_train']:.2f}",
         "MinCoverageYear": val["min_input_coverage_year"],
         "MinPearson": f"{val['min_yearly_pearson']:.2f}",
+        "TenSixCoef": f"{c6.loc['ITI(13D)', 'coef']:.4f}", "TenSixT": f"{c6.loc['ITI(13D)', 't']:.2f}",
+        "TenSixPin": f"{c6.loc['PIN', 'coef']:.4f}", "TenSixPinT": f"{c6.loc['PIN', 't']:.2f}",
+        "TenSixObs": f"{int(c6.loc['Obs.', 'coef']):,}",
+        "TenBuyCoef": f"{b1.coef:.4f}", "TenBuyT": f"{b1.t:.2f}", "TenBuySellP": f"{bs_p:.2f}",
+        "NineImpOne": f"{t9.loc[(1, 'ITI(impatient)'), 'coef']:.3f}",
+        "NineImpTwo": f"{t9.loc[(2, 'ITI(impatient)'), 'coef']:.3f}",
+        "NineInsiderPosted": f"{post9.loc[(3, 'ITI(insider)'), 'coef']:.3f}",
+        "NineInsiderPostedT": f"{post9.loc[(3, 'ITI(insider)'), 't']:.1f}",
+        "InsiderRecall": f"{ins['authors_overlap']['recall'] * 100:.0f}",
+        "InsiderStrictRecall": f"{ins['authors_overlap_strict_cmp']['recall'] * 100:.0f}",
+        "InsiderTradeShare": f"{ins['trade_day_share'] * 100:.1f}",
+        "InsiderBuyDays": f"{ins['buy_days']:,}",
+        "ShortCoverage": f"{sho['authors_overlap_all_spikes']['recall'] * 100:.0f}",
+        "ReducedAUC": f"{red['13D']['oof']['roc_auc']:.3f}",
+        "ReducedBuyAUC": f"{red['insider_buy']['oof']['roc_auc']:.3f}",
+        "ReducedCorrImp": f"{cal.loc['impatient', 'yearly_corr']:.2f}",
+        "ReducedCorrIns": f"{cal.loc['insider', 'yearly_corr']:.2f}",
     }
     path.write_text("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in macros.items()))
 
@@ -112,6 +144,8 @@ def main():
     REPORT.mkdir(parents=True, exist_ok=True)
     regression_table(REPL / "table5.csv", pv.TABLE5, REPORT / "table5.tex", decimals=3)
     regression_table(REPL / "table10.csv", pv.TABLE10, REPORT / "table10.tex")
+    regression_table(REPL / "table10b.csv", pv.TABLE10B, REPORT / "table10b.tex")
+    regression_table(REPL / "table9.csv", pv.TABLE9, REPORT / "table9.tex", decimals=3, spec="primary")
     table11(REPORT / "table11.tex")
     stats(REPORT / "stats.tex")
     print("Wrote report tables to", REPORT)
