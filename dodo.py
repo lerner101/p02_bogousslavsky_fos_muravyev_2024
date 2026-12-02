@@ -259,22 +259,86 @@ REPLICATION = Path("_output/replication")
 
 
 def task_panel():
-    """Build the daily and weekly stock panels (CRSP, TAQ indicators, posted ITI)."""
+    """Build the daily and weekly stock panels (CRSP, TAQ indicators, posted ITI, annual PIN)."""
     return {
         "actions": [python_action("src/build_panel.py")],
-        "file_dep": ["src/build_panel.py", "src/paper_values.py", *CRSP_DAILY],
+        "file_dep": ["src/build_panel.py", "src/paper_values.py", *CRSP_DAILY,
+                     Path("_data/public/pin_brown_annual_2004_2010.parquet")],
         "targets": [PANEL / "daily.parquet", PANEL / "weekly.parquet"],
     }
 
 
 def task_replication():
-    """Replicate Tables 5, 10, 11 and Figure IA.5."""
+    """Replicate Tables 5, 10 (both panels), 11 and Figure IA.5."""
     return {
         "actions": [python_action("src/replicate_exhibits.py")],
         "file_dep": ["src/replicate_exhibits.py", "src/regress.py", "src/paper_values.py",
-                     PANEL / "daily.parquet", PANEL / "weekly.parquet"],
-        "targets": [REPLICATION / f for f in ["table10.csv", "table11.csv", "table5.csv",
+                     PANEL / "daily.parquet", PANEL / "weekly.parquet", REDUCED / "scores_manifest.json"],
+        "targets": [REPLICATION / f for f in ["table10.csv", "table10b.csv", "table11.csv", "table5.csv",
                                               "figureIA5.csv"]],
+    }
+
+
+# Insider and short-sale training samples, reduced-feature ITIs, Table 9.
+DERIVED = Path("_data/derived")
+REDUCED = DERIVED / "iti_reduced"
+LABEL_DEPS = ["src/label_samples.py", PANEL / "daily.parquet", *ITI_PARTS]
+REDUCED_MODELS = ["13D", "patient", "impatient", "insider", "insider_buy", "insider_sell", "short"]
+
+
+def task_insider_labels():
+    """Opportunistic (non-routine) insider trade days +/- 1 day, 2007-2012."""
+    return {
+        "actions": [python_action("src/build_insider_labels.py")],
+        "file_dep": ["src/build_insider_labels.py", *LABEL_DEPS,
+                     *[WRDS / "insider_transactions" / f"{y}.parquet" for y in range(2004, 2013)]],
+        "targets": [DERIVED / "insider" / "labels_daily.parquet", REPLICATION / "insider_labels.json"],
+    }
+
+
+def task_short_labels():
+    """Markit short-interest spike days +/- 1 day, 6/2006-12/2010."""
+    return {
+        "actions": [python_action("src/build_short_labels.py")],
+        "file_dep": ["src/build_short_labels.py", *LABEL_DEPS,
+                     *[WRDS / "markit_lending" / f"{y}.parquet" for y in range(2006, 2020)]],
+        "targets": [DERIVED / "short" / "labels_daily.parquet", REPLICATION / "short_labels.json"],
+    }
+
+
+def task_iid_features():
+    """32 CRSP + Intraday Indicator features for every stock-day, 2005-2019."""
+    return {
+        "actions": [python_action("src/build_iid_features.py")],
+        "file_dep": ["src/build_iid_features.py", "src/iti_features.py", PANEL / "daily.parquet", *CRSP_DAILY,
+                     *[WRDS / "intraday_indicators" / f"{y}.parquet" for y in range(2004, 2020)]],
+        "targets": [REDUCED / "features" / f"year={y}.parquet" for y in range(2005, 2020)],
+    }
+
+
+def task_iti_train_reduced():
+    """Train the seven reduced-feature ITIs, score all stock-days, compare with posted ITIs."""
+    return {
+        "actions": [python_action("src/train_iti_reduced.py", "train", "score", "calibrate")],
+        "file_dep": ["src/train_iti_reduced.py", "src/train_iti.py", "src/build_iid_features.py",
+                     THIRTEEN_D / "labels_daily.parquet", DERIVED / "insider" / "labels_daily.parquet",
+                     DERIVED / "short" / "labels_daily.parquet",
+                     *[REDUCED / "features" / f"year={y}.parquet" for y in range(2005, 2020)]],
+        "targets": [*[REDUCED / "oof" / f"{m}.parquet" for m in REDUCED_MODELS],
+                    REDUCED / "scores_manifest.json", Path("_output/iti_reduced/models.json"),
+                    Path("_output/iti_reduced/calibration.csv")],
+    }
+
+
+def task_table9():
+    """Table 9: ITI measures against PIN, APIN, GPIN and OWR (NYSE, 2005-2012)."""
+    return {
+        "actions": [python_action("src/replicate_table9.py")],
+        "file_dep": ["src/replicate_table9.py", "src/regress.py", "src/build_panel.py", PANEL / "daily.parquet",
+                     THIRTEEN_D / "labels_daily.parquet", DERIVED / "insider" / "labels_daily.parquet",
+                     DERIVED / "short" / "labels_daily.parquet", REDUCED / "scores_manifest.json",
+                     *[REDUCED / "oof" / f"{m}.parquet" for m in ["patient", "impatient", "insider", "short"]]],
+        "targets": [REPLICATION / "table9.csv"],
     }
 
 
@@ -350,7 +414,7 @@ def task_replication_notebook():
 # clean clone without WRDS access.
 REPORT_DIR = Path("_output/report")
 REPLICATION_CSVS = [REPLICATION / f for f in [
-    "table5.csv", "table10.csv", "table11.csv", "figure1.csv", "figure2.csv",
+    "table5.csv", "table9.csv", "table10.csv", "table10b.csv", "table11.csv", "figure1.csv", "figure2.csv",
     "figure4a.csv", "figure4b.csv", "figure4c.csv", "figureIA5.csv"]]
 VALIDATION_INPUTS = [Path("_output/13d_label_validation.md"), *[Path("_output/ml_model") / f for f in [
     "pilot_volume_reconciliation.csv", "available_input_attrition.csv",
@@ -413,8 +477,12 @@ def task_report_tables():
         "file_dep": ["src/report_latex_tables.py", "src/paper_values.py",
                      REPORT_DIR / "scorecard.json", REPORT_DIR / "validation_summary.json"],
         "uptodate": [committed_outputs_unchanged([*REPLICATION_CSVS, "_output/ml_model/model_performance.csv",
-                                                  "_output/ml_model/agreement_overall.csv"])],
-        "targets": [REPORT_DIR / f for f in ["table5.tex", "table10.tex", "table11.tex", "stats.tex"]],
+                                                  "_output/ml_model/agreement_overall.csv",
+                                                  REPLICATION / "insider_labels.json", REPLICATION / "short_labels.json",
+                                                  "_output/iti_reduced/models.json",
+                                                  "_output/iti_reduced/calibration.csv"])],
+        "targets": [REPORT_DIR / f for f in ["table5.tex", "table9.tex", "table10.tex", "table10b.tex",
+                                             "table11.tex", "stats.tex"]],
     }
 
 
@@ -425,7 +493,8 @@ def task_report():
         "file_dep": ["reports/report.tex", "reports/bibliography.bib", ".latexmkrc",
                      REPORT_DIR / "scorecard.tex", REPORT_DIR / "scorecard.png",
                      REPORT_DIR / "validation_table.tex", REPORT_DIR / "validation_coverage.png",
-                     REPORT_DIR / "table5.tex", REPORT_DIR / "table10.tex",
+                     REPORT_DIR / "table5.tex", REPORT_DIR / "table9.tex", REPORT_DIR / "table10.tex",
+                     REPORT_DIR / "table10b.tex",
                      REPORT_DIR / "table11.tex", REPORT_DIR / "stats.tex"],
         # Figures included directly from _output/ (produced by data tasks).
         "uptodate": [committed_outputs_unchanged(REPORT_FIGURES)],

@@ -115,7 +115,8 @@ published value. ``Pass'' means the same sign and a ratio within
 $[1/\ScoreBand, \ScoreBand]$ (or, when the paper's estimate is insignificant,
 the same sign or also insignificant). \ScorePassed{} of \ScoreScored{}
 comparisons pass. The failures concentrate in ITI(insider) and ITI(patient)
-return predictability and in the volatility partial dependence of Figure~2.}\label{tab:scorecard}}
+return predictability, the PIN-sample column of Table 10, and the volatility
+partial dependence of Figure~2.}\label{tab:scorecard}}
 \input{../_output/report/scorecard.tex}
 }
 
@@ -203,15 +204,67 @@ window and does not yet apply the full control screen.}
 and noisier.}
 \end{figure}
 
+\subsection{ITI and PIN-type measures (Table 9)}
+Table 9 needs a measure trained on each informed-trading sample, evaluated on
+that sample. The posted file cannot supply it: each posted ITI is blank on the
+stock-days the authors trained it on. We therefore built the two missing
+samples and trained our own models.
+\begin{itemize}
+\item \textbf{Insider sample.} Non-routine insider trades in the sense of
+Cohen, Malloy, and Pomorski, counting unclassified insiders as non-routine as
+the authors' input file does. The sample covers 2007--2012 and has
+\InsiderTradeShare\% trade days (paper: 44\%). It recovers \InsiderRecall\% of
+the authors' sample, which we infer from the blanks; the strict CMP rule
+recovers \InsiderStrictRecall\%.
+\item \textbf{Short sample.} Markit short-interest spikes; \ShortCoverage\% of
+the authors' short-sample days fall in our spike $\pm1$-day set.
+\item \textbf{Models.} ITI models on 32 CRSP and Intraday Indicator features,
+the subset available for every stock. Out-of-fold ROC AUC for ITI(13D) is
+\ReducedAUC{} (paper, 41 features: 0.708). The yearly correlation with the
+posted series is \ReducedCorrImp{} for ITI(impatient) and \ReducedCorrIns{} for
+ITI(insider).
+\end{itemize}
+The paper's conclusion holds: ITI(impatient) is positive and significant in all
+four samples after controlling for PIN, APIN, GPIN and OWR. Our ITI(insider)
+coefficient is about five times the paper's. The cause is scale: our
+out-of-fold score is tightly calibrated on its own sample, so its spread is
+narrower. The posted ITI(insider), on our sample days outside the authors'
+sample, gives \NineInsiderPosted{} ($t=\NineInsiderPostedT$), within
+tolerance.
+
+\begin{table}[H]
+\centering\scriptsize
+\caption{Table 9: informed-trade indicators on ITIs, PIN-type measures,
+controls and fixed effects (filing FE in columns 1--2, stock FE in 3--4); NYSE,
+2005--2012. ITI(impatient) is \NineImpOne{} and \NineImpTwo{} in the 13D
+columns (paper: 0.330 and 0.386). BCL is not publicly available.}
+\resizebox{\textwidth}{!}{\input{../_output/report/table9.tex}}
+\end{table}
+
 \subsection{Asset pricing (Tables 10 and 11)}
 \begin{table}[H]
 \centering\scriptsize
-\caption{Table 10: next-month return on prior-week ITI, week fixed effects,
-stock/week clustered $t$-statistics. ITI(13D) predicts returns with a
-coefficient of \TenCoef{} ($t=\TenT$), about 40\% of the paper's value, and
-ITI(impatient) dominates ITI(patient), as in the paper. ITI(insider) does not
-predict returns in our 2005--2019 window.}
+\caption{Table 10 Panel (a): next-month return on prior-week ITI, week fixed
+effects, stock/week clustered $t$-statistics. Controls include Kyle's lambda,
+as in the authors' code. ITI(13D) predicts returns with a coefficient of
+\TenCoef{} ($t=\TenT$), about 40\% of the paper's value, and ITI(impatient)
+dominates ITI(patient), as in the paper. ITI(insider) does not predict returns
+in our 2005--2019 window. Column 6 adds the Brown--Hillegeist PIN (2005--2011,
+\TenSixObs{} stock-weeks): ITI(13D) is \TenSixCoef{} ($t=\TenSixT$). PIN is
+\TenSixPin{} ($t=\TenSixPinT$), against an insignificant positive value in the
+paper's 1993--2010 sample.}
 \resizebox{\textwidth}{!}{\input{../_output/report/table10.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\scriptsize
+\caption{Table 10 Panel (b): ITI trained separately on non-routine insider
+purchases and sales (our reduced-feature models; the authors do not post
+them). ITI(insider, buy) has the paper's sign and size, \TenBuyCoef{}
+($t=\TenBuyT$) against 0.0120. Our 2007--2012 sample has only \InsiderBuyDays{}
+purchase days (out-of-fold AUC \ReducedBuyAUC), so the test of equal buy and
+sell coefficients is not significant ($p=\TenBuySellP$; paper about 0.02).}
+\resizebox{0.8\textwidth}{!}{\input{../_output/report/table10b.tex}}
 \end{table}
 
 \begin{table}[H]

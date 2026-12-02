@@ -1,6 +1,9 @@
 """Replicate the ITI exhibits that the posted ITI file and our local data allow.
 
-Table 10 (cols 1-5): weekly ITI predicting next-month returns.
+Table 10: weekly ITI predicting next-month returns. Panel (a) columns 1-6
+(column 6 adds the Brown-Hillegeist annual PIN of the previous year) and
+Panel (b), the separately trained ITI(insider, buy) and ITI(insider, sell)
+(reduced-feature models from train_iti_reduced.py; not in the posted file).
 Table 11: decile portfolios on prior-week ITI, raw and FF4 alphas.
 Table 5: daily return reversal and ITI(13D).
 Figure IA.5: ITI(13D) around M&A announcements (targets).
@@ -27,12 +30,17 @@ import paper_values as pv  # noqa: E402
 from build_panel import winsorize  # noqa: E402
 from paper_values import ITI_NAMES  # noqa: E402
 from regress import fe_ols, fe_ols_chunked, newey_west_mean  # noqa: E402
+from settings import config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = ROOT / "_data" / "derived" / "panel"
 WRDS = ROOT / "_data" / "wrds"
 OUT = ROOT / "_output" / "replication"
-SAMPLE_START, SAMPLE_END = "2005-01-01", "2019-07-31"  # posted ITI ends 7/2019 in the paper
+# Posted ITI ends 7/2019 in the paper; local data start in 2005 (2004 is warm-up).
+SAMPLE_START = config("START_DATE").strftime("%Y-%m-%d")
+SAMPLE_END = config("PAPER_END_DATE").strftime("%Y-%m-%d")
+REDUCED_SCORES = ROOT / "_data" / "derived" / "iti_reduced" / "scores"
+BUY_SELL = ["ITI_r(insider, buy)", "ITI_r(insider, sell)"]
 DAYS = pv.DAYS
 
 
@@ -51,22 +59,69 @@ def stack(results):
     return pd.DataFrame(rows)
 
 
+def weekly_reduced(names):
+    """Week means of reduced-feature ITI scores over the same eligible days as the panel."""
+    parts = []
+    el = load_daily(["eligible"])
+    el = el.loc[el.eligible, ["permno", "date"]]
+    for f in sorted(REDUCED_SCORES.glob("year=*.parquet")):
+        sc = pd.read_parquet(f, columns=["permno", "date", *names])
+        sc = sc.merge(el, on=["permno", "date"])
+        sc["week"] = sc.date.dt.to_period("W-FRI").dt.end_time.dt.normalize()
+        parts.append(sc.groupby(["permno", "week"])[names].mean().reset_index())
+    out = pd.concat(parts, ignore_index=True)
+    for c in names:
+        out[c] = winsorize(out[c])
+    return out
+
+
 def table10():
+    """Panel (a) cols 1-6 and Panel (b), following the authors' PredRet .do file.
+
+    Controls: log market cap, CAPM beta, last-month and 2-6 month returns,
+    idiosyncratic volatility, Amihud illiquidity, effective spread and Kyle's
+    lambda (week mean). All columns share one sample (the .do file's `filt`);
+    column 6 adds PIN and keeps the weeks where PIN exists (2005-2011 here).
+    """
     w = pd.read_parquet(PANEL / "weekly.parquet")
     w = w[(w.date >= SAMPLE_START) & (w.date <= SAMPLE_END)]
-    controls = ["size", "beta", "r_1m", "r_2_6m", "ivol", "illiq", "es_m"]
+    controls = ["size", "beta", "r_1m", "r_2_6m", "ivol", "illiq", "es_m", "lambda"]
     specs = {
         1: ["ITI(13D)"],
         2: ["ITI(13D)", "ITI(insider)", "ITI(short)"],
         3: ["ITI(patient)", "ITI(impatient)"],
         4: ITI_NAMES,
         5: ITI_NAMES + controls,
+        6: ITI_NAMES + controls + ["pinesas"],
     }
-    base = w.dropna(subset=["fwd_ret", *ITI_NAMES, *controls])
+    base = w.dropna(subset=["fwd_ret", *ITI_NAMES, *controls]).rename(columns={"pinesas": "PIN"})
+    specs[6] = [*specs[6][:-1], "PIN"]
     res = {c: fe_ols(base, "fwd_ret", x, fe="week_id", cluster=("permno", "week_id"))
            for c, x in specs.items()}
     out = stack(res)
     out.to_csv(OUT / "table10.csv", index=False)
+    if REDUCED_SCORES.exists():
+        table10b(base, controls)
+    return out
+
+
+def table10b(base, controls):
+    """Panel (b): ITI(insider, buy) and ITI(insider, sell), with a test of equal coefficients."""
+    b = base.merge(weekly_reduced(BUY_SELL), on=["permno", "week"], how="inner").dropna(subset=BUY_SELL)
+    b = b.rename(columns={"ITI_r(insider, buy)": "ITI(insider, buy)", "ITI_r(insider, sell)": "ITI(insider, sell)"})
+    buy, sell = "ITI(insider, buy)", "ITI(insider, sell)"
+    specs = {1: [buy], 2: [sell], 3: [buy, sell], 4: [buy, sell, *controls]}
+    res = {c: fe_ols(b, "fwd_ret", x, fe="week_id", cluster=("permno", "week_id")) for c, x in specs.items()}
+    out = stack(res)
+    tab, st = res[3]
+    v = st["vcov"]
+    diff = tab.loc[buy, "coef"] - tab.loc[sell, "coef"]
+    se = np.sqrt(v.loc[buy, buy] + v.loc[sell, sell] - 2 * v.loc[buy, sell])
+    from scipy.stats import norm
+    test = pd.DataFrame([{"column": 3, "variable": "buy - sell", "coef": diff, "t": diff / se},
+                         {"column": 3, "variable": "p(buy = sell)", "coef": 2 * norm.sf(abs(diff / se)), "t": np.nan}])
+    out = pd.concat([out, test], ignore_index=True)
+    out.to_csv(OUT / "table10b.csv", index=False)
     return out
 
 

@@ -54,7 +54,7 @@ TABLE4_B = {1: {"ITI": (0.509, 5.445)}, 3: {"ITI": (0.507, 5.284)}}
 TABLE4_OBS = 2_388
 TABLE4_TURN_GAP = 0.00002  # max |turnover difference| for a matched pair
 
-# Table 10 Panel (a): coefficient, t-stat. Columns 1-5 (column 6 adds PIN).
+# Table 10 Panel (a): coefficient, t-stat. Column 6 adds the Brown-Hillegeist PIN.
 TABLE10 = {
     1: {"ITI(13D)": (0.0126, 6.82)},
     2: {"ITI(13D)": (0.0117, 4.67), "ITI(insider)": (0.0119, 4.82), "ITI(short)": (-0.0084, -1.29)},
@@ -63,8 +63,43 @@ TABLE10 = {
         "ITI(patient)": (-0.003, -1.43), "ITI(impatient)": (0.0163, 5.83)},
     5: {"ITI(13D)": (0.0061, 3.23), "ITI(insider)": (0.0094, 5.69), "ITI(short)": (-0.0065, -1.26),
         "ITI(patient)": (-0.0038, -1.85), "ITI(impatient)": (0.0164, 5.25)},
+    6: {"ITI(13D)": (0.0096, 4.06), "ITI(insider)": (0.0092, 4.96), "ITI(short)": (0.0036, 0.60),
+        "ITI(patient)": (-0.0049, -1.82), "ITI(impatient)": (0.0177, 4.67), "PIN": (0.0019, 0.35)},
 }
 TABLE10_NOBS = 3_484_923
+TABLE10_COL6_NOBS = 2_338_675
+
+# Table 10 Panel (b): ITI trained separately on insider buys and on insider sells.
+TABLE10B = {
+    1: {"ITI(insider, buy)": (0.0120, 2.91)},
+    2: {"ITI(insider, sell)": (-0.0065, -1.62)},
+    3: {"ITI(insider, buy)": (0.0112, 3.45), "ITI(insider, sell)": (-0.0018, -0.60)},
+    4: {"ITI(insider, buy)": (0.0070, 3.46), "ITI(insider, sell)": (0.0029, 1.35)},
+}
+TABLE10B_BUY_SELL_P = 0.02  # text: p-value for equal coefficients in column 3
+
+# Table 9 (p. 53): informed-trade indicators on ITIs, PIN-type measures, controls, FE.
+# Columns: 1 13D patient trade, 2 13D impatient trade, 3 insider trade, 4 short spike.
+TABLE9 = {
+    1: {"ITI(patient)": (0.104, 2.133), "ITI(impatient)": (0.330, 5.732), "PIN": (0.015, 0.839),
+        "APIN": (0.013, 0.936), "GPIN": (-0.021, -1.727), "OWR": (0.001, 0.030)},
+    2: {"ITI(patient)": (0.062, 0.988), "ITI(impatient)": (0.386, 5.945), "PIN": (0.044, 1.341),
+        "APIN": (0.053, 2.458), "GPIN": (0.005, 0.276), "OWR": (0.068, 1.141)},
+    3: {"ITI(patient)": (-0.015, -1.767), "ITI(impatient)": (0.081, 8.318), "ITI(insider)": (0.184, 12.011),
+        "PIN": (-0.001, -0.266), "APIN": (0.010, 3.974), "GPIN": (-0.002, -0.626), "OWR": (0.002, 0.496)},
+    4: {"ITI(patient)": (0.018, 1.240), "ITI(impatient)": (0.127, 6.778), "ITI(short)": (0.320, 9.637),
+        "PIN": (0.005, 0.729), "APIN": (0.014, 3.294), "GPIN": (-0.001, -0.157), "OWR": (0.014, 1.677)},
+}
+# BCL row (not replicated: no public source): (1) -0.002 (-0.113), (2) 0.043 (2.018),
+# (3) 0.009 (3.823), (4) 0.007 (1.638).
+TABLE9_FIT = {1: {"Adj. R2": 0.0391, "Adj. R2 ITI(x)": 0.0173, "Obs.": 6_250},
+              2: {"Adj. R2": 0.0575, "Adj. R2 ITI(x)": 0.0430, "Obs.": 2_979},
+              3: {"Adj. R2": 0.0042, "Adj. R2 ITI(x)": 0.0023, "Obs.": 199_109},
+              4: {"Adj. R2": 0.0109, "Adj. R2 ITI(x)": 0.0081, "Obs.": 71_243}}
+
+# Sample sizes of the insider and short training samples (Table 1 caption).
+INSIDER_SAMPLE = {"rows": 779_007, "buy_days": 95_464, "sell_days": 260_366, "trade_day_share": 0.44}
+SHORT_SAMPLE = {"rows": 216_979, "spikes": 100_000}
 
 # Table 11: deciles Low..High then H-L. Panel (a) raw, Panel (b) FF4 alpha.
 TABLE11_RAW = {

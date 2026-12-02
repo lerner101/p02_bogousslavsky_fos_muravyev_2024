@@ -1,28 +1,28 @@
 # TODO — Final project checklist (by rubric)
 
-Status as of 2026-11-26. `[x]` done, `[~]` partial, `[ ]` not started.
+Status as of 2026-12-01. `[x]` done, `[~]` partial, `[ ]` not started.
 Tolerance policy: **correct magnitude, not exact numbers.** An estimate passes if
 it has the paper's sign and lies within ×3 of it (looser when the paper's own
 estimate is insignificant). Rule in `src/replication_scorecard.py`; results in
-`_output/report/scorecard.csv` (currently **49/59 pass**).
+`_output/report/scorecard.csv` (currently **82/97 pass**).
 
 ## Replication (20 pts): assigned exhibits T1–5, T9–11, F1–4, FIA5
 
 | Exhibit | Status | Where / what's left |
 |---|---|---|
-| Table 1 (descriptive stats) | [ ] | Needs data machine: summary stats of controls + ITIs on the daily panel (`_data/derived/panel/daily.parquet`) and label means. |
-| Table 2 (ITI detects 13D days) | [ ] | Needs data machine: `itrade ~ ITI(13D)` (+ controls) with filing FE on `oof_predictions.parquet`; controls already built in `replicate_iti_figures.figure1_controls`. |
-| Table 3 (feature-group ITIs) | [ ] | Train 4 subset models (`iti_features.GROUPS`) with `train_iti.py` logic; regress `itrade` on each. Most expensive item; consider dropping if short on time. |
-| Table 4 (turnover matching) | [ ] | Match trade/non-trade days within filing on turnover (abs diff ≤ 0.00002); regress. Cheap once Table 2 inputs load. |
+| Table 1 (descriptive stats) | [x] | `doit tables`; bounded feature sample, not the full market (`_output/replication/tables_comparison.md`). |
+| Table 2 (ITI detects 13D days) | [x] | `doit tables`; turnover columns depend on unverified extracted share counts. |
+| Table 3 (feature-group ITIs) | [x] | `doit iti_train_groups table3`. |
+| Table 4 (turnover matching) | [x] | `doit tables`; greedy within-filing match, documented. |
 | Table 5 (reversal) | [x] | `_output/replication/table5.csv`; 8/9 pass (ret×ES% 3.4×; ret×rvol not comparable, units). |
-| Table 9 (vs PIN measures) | [ ] | PIN/APIN/GPIN/OWR prepared 2004–2012; BCL missing. Needs patient/impatient 13D labels + posted ITIs. |
-| Table 10 (return predictability) | [~] | Cols 1–5 done (14/16 pass; ITI(insider) misses). Col 6 (PIN control) and Panel B (insider buy/sell) not done. |
+| Table 9 (vs PIN measures) | [x] | `doit insider_labels short_labels iid_features iti_train_reduced table9`. Reduced-feature (32 CRSP+IID) OOF ITIs, because the posted ITIs are blank on the authors' training samples; NYSE 2005-2012 (insiders 2007-2012); BCL omitted (no public source). See `_output/replication/tables9_10_comparison.md`. |
+| Table 10 (return predictability) | [x] | Panel (a) cols 1-6 (`lambda` now in controls as in the authors' .do file; col 6 PIN sample 2005-2011) and Panel (b) with reduced-feature ITI(insider, buy/sell). See `_output/replication/tables9_10_comparison.md`. |
 | Table 11 (decile sorts) | [x] | 5/10 H-L comparisons pass; ITI(13D) and ITI(impatient) right sign and significant, smaller. |
 | Figure 1 (annual R²) | [x] | ITI beats controls every year; level ~½ the paper's. |
 | Figure 2 (partial dependence) | [x] | Volume shape matches; volatility curve flat (documented miss). |
 | Figure 3 (surrogate tree) | [x] | Qualitatively similar; first split differs. |
 | Figure 4(a)(b) (earnings) | [x] | Close match. |
-| Figure 4(c) (news) | [~] | Preliminary: raw earnings dates for exclusion, incomplete control screen. |
+| Figure 4(c) (news) | [x] | `doit figure4`; 2005-2015 (paper 2000-2015), seven-control screen. |
 | Figure IA.5 (M&A) | [x] | Close match after announcement. |
 | Tolerance unit tests | [x] | `tests/test_replication_tolerance.py`; known misses are strict xfails with reasons. |
 
@@ -30,8 +30,9 @@ estimate is insignificant). Rule in `src/replication_scorecard.py`; results in
 - [ ] Rerun Tables 5, 10, 11 and Figure 4 through the latest data. The authors'
       extended ITI (1993–2024) is already prepared (`_data/public/iti_extended_*`);
       needs CRSP daily + TAQ indicators for 2020–2024 on the data machine.
-- [ ] Move `SAMPLE_START/SAMPLE_END` in `src/replicate_exhibits.py` to use
-      `settings.py` (`START_DATE`, `PAPER_END_DATE`/`END_DATE`), committed constants.
+- [x] `src/replicate_exhibits.py` reads `SAMPLE_START/SAMPLE_END` from `settings.py`
+      (`START_DATE`, `PAPER_END_DATE`). `replicate_figure4.py` and `replicate_tables.py`
+      still hardcode the same dates.
 - [ ] One or two sentences in report §4: did the results hold after publication?
 
 ## Data validation (10 pts)

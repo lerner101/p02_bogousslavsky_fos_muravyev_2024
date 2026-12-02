@@ -27,6 +27,12 @@ KNOWN_MISSES = {
     ("Table 11", "ITI(patient) H-L FF4 alpha"): "Right sign; 0.29x the paper and insignificant.",
     ("Figure 2", "ITI change across volatility range"): "Our model's partial dependence on volatility is flat.",
     ("Figure 4(b)", "small day -1"): "Small-surprise pre-announcement bump 3.6x the paper; tiny base value.",
+    ("Table 10", "col 6: ITI(short)"): "Significantly negative in the 2005-2011 PIN sample (paper: insignificant, +).",
+    ("Table 10", "col 6: PIN"): "Annual PIN predicts returns negatively in 2005-2011 (paper 1993-2010: insignificant).",
+    ("Table 10(b)", "col 4: ITI(insider, buy)"): "Right sign and significant; 3.1x the paper with controls (boundary).",
+    ("Table 9", "col 2: APIN"): "APIN insignificant on our 4,717 impatient days (paper: 0.053, t=2.46).",
+    ("Table 9", "col 3: ITI(insider)"): "Scale: our OOF ITI_r(insider) has SD 0.07 vs 0.16 posted; per-SD effect is "
+                                        "2.1x the paper's.",
 }
 
 CARD = sc.build()

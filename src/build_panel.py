@@ -9,12 +9,20 @@ Outputs in _data/derived/panel/:
                   2004-2019: delisting-adjusted return, price, market cap,
                   turnover, the paper's eligibility screen (price > $5 and
                   market cap > $100M at the end of the previous month), the
-                  five posted ITI measures and daily TAQ liquidity controls.
+                  CRSP exchange code (Table 9 keeps NYSE, exchcd 1), the five
+                  posted ITI measures and daily TAQ liquidity controls,
+                  including Kyle's lambda (TSignSqrtDVol1 x 1000, the Figure 1
+                  and Tables 1-4 units).
   weekly.parquet  one row per eligible stock and calendar week (Mon-Fri):
                   week-average ITI, next-month return skipping a day, and the
-                  Table 10 controls.
+                  Table 10 controls: week-average lambda (the authors'
+                  PredRet .do file averages it within the week) and the
+                  Brown-Hillegeist annual PIN of the previous year (column 6).
 
-Run: python src/build_panel.py
+The weekly stage reads daily.parquet back, so it can be rebuilt alone and the
+full daily frame is never held twice.
+
+Run: python src/build_panel.py [daily] [weekly]   (default: both)
 """
 
 import sys
@@ -72,7 +80,7 @@ def taq_controls(year):
     """Daily liquidity controls from WRDS Intraday Indicators, linked to PERMNO."""
     cols = ["date", "sym_root", "sym_suffix", "buyvol_lr", "sellvol_lr",
             "effectivespread_percent_dw", "percentpriceimpact_lr_dw",
-            "bestofrdepth_share_tw", "bestbiddepth_share_tw", "ivol_t"]
+            "bestofrdepth_share_tw", "bestbiddepth_share_tw", "ivol_t", "tsignsqrtdvol1"]
     iid = pd.read_parquet(WRDS / "intraday_indicators" / f"{year}.parquet", columns=cols)
     for c in cols[3:]:
         iid[c] = pd.to_numeric(iid[c], errors="coerce").astype("float64")
@@ -90,6 +98,7 @@ def taq_controls(year):
         "es": x.effectivespread_percent_dw, "pi": x.percentpriceimpact_lr_dw,
         "depth": (x.bestofrdepth_share_tw + x.bestbiddepth_share_tw) / 2,
         "rvol": x.ivol_t,
+        "lambda": x.tsignsqrtdvol1 * 1000,
         "oi": np.where(tot > 0, (x.buyvol_lr - x.sellvol_lr) / tot, np.nan),
     })
     out["absoi"] = out.oi.abs()
@@ -173,11 +182,12 @@ def monthly_controls(d, ff):
     return m
 
 
-def main():
+def build_daily():
     OUT.mkdir(parents=True, exist_ok=True)
-    names = pd.read_parquet(WRDS / "crsp_names.parquet", columns=["permno", "namedt", "nameendt", "shrcd"])
+    names = pd.read_parquet(WRDS / "crsp_names.parquet", columns=["permno", "namedt", "nameendt", "shrcd", "exchcd"])
     names["permno"] = names.permno.astype("int64")
     names = names[pd.to_numeric(names.shrcd).isin([10, 11])].drop(columns="shrcd")
+    names["exchcd"] = pd.to_numeric(names.exchcd).astype("Int8")
     for c in ("namedt", "nameendt"):
         names[c] = pd.to_datetime(names[c])
     d = pd.concat([common_stock_days(y, names) for y in YEARS], ignore_index=True)
@@ -198,40 +208,67 @@ def main():
     print("CRSP common stock days:", len(d), flush=True)
 
     taq = pd.concat([taq_controls(y) for y in YEARS], ignore_index=True)
+    for c in taq.columns.drop(["permno", "date"]):
+        taq[c] = taq[c].astype("float32")
     d = d.merge(taq, on=["permno", "date"], how="left")
+    del taq
     print("TAQ controls matched:", f"{d.es.notna().mean():.1%}", flush=True)
     d = d.merge(load_iti(), on=["permno", "date"], how="left")
     print("ITI(13D) matched:", f"{d['ITI(13D)'].notna().mean():.1%}", flush=True)
     d = d.drop(columns=["prc_lag", "mcap_lag"])
     d.to_parquet(OUT / "daily.parquet", index=False)
 
+
+def annual_pin():
+    """Brown-Hillegeist PIN of year t-1 for days in year t (authors' yearpin merge)."""
+    pin = pd.read_parquet(PUBLIC / "pin_brown_annual_2004_2010.parquet", columns=["permno", "yearpin", "pinesas"])
+    pin["permno"] = pin.permno.astype("int64")
+    pin["year"] = pin.yearpin.astype(int) + 1
+    return pin.drop(columns="yearpin").drop_duplicates(["permno", "year"])
+
+
+def build_weekly():
+    cols = ["permno", "date", "ret", "prc", "vol", "mcap", "es", "lambda", "eligible", "fwd_ret", *ITI_NAMES]
+    d = pd.read_parquet(OUT / "daily.parquet", columns=cols)
     ff = pd.read_parquet(PUBLIC / "ff4_daily_2004_2019.parquet")
     ff["date"] = pd.to_datetime(ff.date)
     mc = monthly_controls(d, ff)
 
     e = d[d.eligible & d[ITI_NAMES].notna().any(axis=1)].copy()
     e["week"] = e.date.dt.to_period("W-FRI")
+    e["year"] = e.date.dt.year
+    e = e.merge(annual_pin(), on=["permno", "year"], how="left")
     g = e.groupby(["permno", "week"])
-    w = g[ITI_NAMES].mean()
+    w = g[[*ITI_NAMES, "lambda", "pinesas"]].mean()
     w["fwd_ret"] = g.fwd_ret.last()
     w["date"] = g.date.last()
     w = w.reset_index()
+    del e, g
     # Last month return and 2-6 month return at the week's last day, from daily data.
     lr = np.log1p(d.ret.fillna(0).clip(lower=-0.99))
     cs = lr.groupby(d.permno).cumsum()
     d["r_1m"] = np.expm1(cs - cs.groupby(d.permno).shift(21))
     d["r_2_6m"] = np.expm1(cs.groupby(d.permno).shift(21) - cs.groupby(d.permno).shift(126))
     w = w.merge(d[["permno", "date", "r_1m", "r_2_6m", "mcap"]], on=["permno", "date"], how="left")
+    del d
     w["size"] = np.log(w.mcap)
     w["ym"] = w.date.dt.to_period("M")
     w = w.merge(mc[["permno", "ym", "beta", "ivol", "illiq", "es_m"]], on=["permno", "ym"], how="left")
-    for c in ["size", "beta", "r_1m", "r_2_6m", "ivol", "illiq", "es_m", *ITI_NAMES]:
+    for c in ["size", "beta", "r_1m", "r_2_6m", "ivol", "illiq", "es_m", "lambda", *ITI_NAMES]:
         w[c] = winsorize(w[c])
     w["week_id"] = w.week.astype(str)
     w = w.drop(columns=["ym", "mcap"])
     w["week"] = w.week.dt.end_time.dt.normalize()
     w.to_parquet(OUT / "weekly.parquet", index=False)
     print("Weekly rows:", len(w), "with forward return:", w.fwd_ret.notna().sum(), flush=True)
+
+
+def main():
+    stages = sys.argv[1:] or ["daily", "weekly"]
+    if "daily" in stages:
+        build_daily()
+    if "weekly" in stages:
+        build_weekly()
 
 
 if __name__ == "__main__":

@@ -1,14 +1,22 @@
 {
-  "scored": 59,
-  "passed": 49,
+  "scored": 97,
+  "passed": 82,
   "by_exhibit": {
     "Table 5": {
       "scored": 9,
       "passed": 8
     },
     "Table 10": {
-      "scored": 16,
-      "passed": 14
+      "scored": 22,
+      "passed": 18
+    },
+    "Table 10(b)": {
+      "scored": 6,
+      "passed": 5
+    },
+    "Table 9": {
+      "scored": 26,
+      "passed": 24
     },
     "Table 11": {
       "scored": 10,
