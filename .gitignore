@@ -12,6 +12,7 @@
 /_data/*
 # _data and the venv may be symlinks to a folder outside iCloud (e.g. ~/iti_local)
 /_data
+/.pgpass
 /.venv-py313
 
 # _output is committed so teammates can see results; skip Finder/iCloud duplicates
@@ -23,7 +24,7 @@
 # Secrets saved in environment files
 .env*
 # Allow example environment file
-!.env.example*
+!/.env.example
 
 # Other
 temp*.csv

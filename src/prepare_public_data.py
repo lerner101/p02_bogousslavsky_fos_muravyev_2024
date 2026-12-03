@@ -14,11 +14,14 @@ from zipfile import ZipFile
 
 import pandas as pd
 
+from settings import DATA_DIR, END_DATE, WARMUP_START_DATE
+
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "_data" / "public"
+DATA = DATA_DIR / "public"
 
 
 def partition(archive, member, name, date_format, force=False):
+    """Convert a CSV inside a public archive to study-period annual partitions."""
     target = DATA / (name + "_through_2019")
     target.mkdir(exist_ok=True)
     if (target / "manifest.json").exists() and not force:
@@ -31,7 +34,7 @@ def partition(archive, member, name, date_format, force=False):
     with ZipFile(DATA / archive) as z, z.open(member) as source:
         for i, chunk in enumerate(pd.read_csv(source, chunksize=250000)):
             chunk["date"] = pd.to_datetime(chunk["date"].astype(str), format=date_format)
-            chunk = chunk[chunk.date.between("2004-01-01", "2019-12-31")]
+            chunk = chunk[chunk.date.between(WARMUP_START_DATE, END_DATE)]
             for year, df in chunk.groupby(chunk.date.dt.year):
                 folder = target / f"year={year}"
                 folder.mkdir(exist_ok=True)
@@ -47,6 +50,7 @@ def partition(archive, member, name, date_format, force=False):
 
 
 def main():
+    """Prepare the downloaded author, benchmark and factor data for local analysis."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--force", action="store_true", help="Rebuild scoped partitions from local archives")
     args = parser.parse_args()
@@ -61,7 +65,7 @@ def main():
                  and s.split(",")[0].strip().isdigit()]
         df = pd.read_csv(io.StringIO("\n".join(lines)), names=cols)
         df["date"] = pd.to_datetime(df["date"], format="%Y%m%d")
-        df = df[df.date.between("2004-01-01", "2019-12-31")]
+        df = df[df.date.between(WARMUP_START_DATE, END_DATE)]
         for col in cols[1:]:
             df[col] = df[col].replace({-99.99: float("nan"), -999: float("nan")}) / 100
         factors.append(df)

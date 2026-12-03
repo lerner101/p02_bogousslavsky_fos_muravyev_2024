@@ -25,10 +25,10 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from settings import config  # noqa: E402
+from settings import DATA_DIR, config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "_data" / "public" / "iti_original_through_2019"
+SOURCE = DATA_DIR / "public" / "iti_original_through_2019"
 MAX_GAP_DAYS = 7
 MIN_RUN_DAYS = 10
 

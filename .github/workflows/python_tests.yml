@@ -1,9 +1,12 @@
-name: Python tests
+name: Clean-clone build and tests
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
-  tests:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,10 +14,15 @@ jobs:
         with:
           python-version: '3.13'
           cache: pip
-      - name: Install dependencies
+      - name: Install Python dependencies
         run: python -m pip install -r requirements.txt
-      - name: Check build configuration
+      - name: Install LaTeX
         run: |
-          python -m doit list
-      - name: Run credential-free checks
-        run: python -m doit check
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends latexmk lmodern texlive-latex-extra
+      - name: Build report and site and run credential-free tests
+        run: |
+          chartbook trust
+          python -m doit
+          test -s reports/report.pdf
+          test -s docs/index.html

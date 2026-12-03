@@ -15,10 +15,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from schema_13d import FILINGS  # noqa: E402
-from settings import config  # noqa: E402
+from settings import DATA_DIR, config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "_data" / "wrds" / "sec_13d_filings"
+SOURCE = DATA_DIR / "wrds" / "sec_13d_filings"
 
 DOC_RE = re.compile(r"<DOCUMENT>(.*?)(?:</DOCUMENT>|\Z)", re.S)
 TYPE_RE = re.compile(r"<TYPE>\s*([^\n<]+)")
@@ -187,6 +187,7 @@ def is_amendment(doc_text):
 
 
 def parse_filing(accession, filing_date, text):
+    """Extract the identifiers and disclosure markers needed to link a filing."""
     text = str(text)
     docs = split_documents(text)
     main = next((body for typ, body in docs if typ.upper().startswith("SC 13D")), docs[0][1])
@@ -211,6 +212,7 @@ def apply_schema(df, schema):
 
 
 def main():
+    """Parse the source filings into a typed Parquet index."""
     rows = []
     for path in sorted(p for p in SOURCE.glob("*.parquet")
                        if p.stem.isdigit() and 2005 <= int(p.stem) <= 2019):

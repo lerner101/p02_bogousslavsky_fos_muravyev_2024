@@ -28,10 +28,10 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from settings import config  # noqa: E402
+from settings import DATA_DIR, config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-WRDS = ROOT / "_data" / "wrds"
+WRDS = DATA_DIR / "wrds"
 SLACK = pd.to_timedelta(365, unit="D")
 MIN_NAME_SCORE = 0.5
 SUFFIXES = (r"\b(INC|INCORPORATED|CORP|CORPORATION|CO|COMPANY|LTD|LIMITED|PLC|LLC|LP|L P|"

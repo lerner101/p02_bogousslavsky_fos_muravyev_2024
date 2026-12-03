@@ -25,7 +25,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from settings import config  # noqa: E402
 
@@ -98,6 +97,7 @@ def coverage():
 
 
 def summarize():
+    """Compute the replication validation statistics consumed by the report and tests."""
     labels = label_stats().set_index("Statistic")
     vol = volume_reconciliation()
     cov = coverage()
@@ -122,6 +122,7 @@ def summarize():
 
 
 def write_table(path):
+    """Generate the LaTeX summary of label, volume and coverage checks."""
     labels = label_stats()
     vol = volume_reconciliation()
     s = summarize()
@@ -152,6 +153,7 @@ def write_table(path):
 
 
 def plot(path):
+    """Plot input coverage and agreement with the posted ITI series by year."""
     cov = coverage()
     fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.8))
     a.bar(cov.year, cov.label_rows, color="0.82", label="13D label rows")
@@ -178,6 +180,7 @@ def plot(path):
 
 
 def main():
+    """Write the validation table, coverage chart and summary statistics."""
     REPORT.mkdir(parents=True, exist_ok=True)
     write_table(REPORT / "validation_table.tex")
     plot(REPORT / "validation_coverage.png")

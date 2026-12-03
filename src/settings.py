@@ -1,52 +1,15 @@
-"""Load project configurations from .env files or from the command line.
-
-Provides easy access to paths and credentials used in the project.
-Meant to be used as an imported module.
-
-If `settings.py` is run on its own, it will create the appropriate
-directories.
-
-For information about the rationale behind decouple and this module,
-see https://pypi.org/project/python-decouple/
-
-Note that decouple mentions that it will help to ensure that
-the project has "only one configuration module to rule all your instances."
-This is achieved by putting all the configuration into the `.env` file.
-You can have different sets of variables for difference instances,
-such as `.env.development` or `.env.production`. You would only
-need to copy over the settings from one into `.env` to switch
-over to the other configuration, for example.
-
-
-Example
--------
-Create a file called `myexample.py` with the following content:
-```
-from settings import config
-DATA_DIR = config("DATA_DIR")
-
-print(f"Using DATA_DIR: {DATA_DIR}")
-```
-and run
-```
->>> python myexample.py --DATA_DIR=/path/to/data
-/path/to/data
-```
-and compare to
-```
->>> export DATA_DIR=/path/to/other
->>> python myexample.py
-/path/to/other
-```
-
-"""
+"""Keep analysis parameters fixed and load machine settings from the project environment."""
 
 import sys
 from datetime import datetime
 from pathlib import Path
 from platform import system
 
-from decouple import config as _config
+from decouple import Config, RepositoryEnv, RepositoryEmpty
+
+BASE_DIR = Path(__file__).resolve().parents[1]
+ENV_FILE = BASE_DIR / ".env"
+_config = Config(RepositoryEnv(str(ENV_FILE)) if ENV_FILE.is_file() else RepositoryEmpty())
 
 
 def find_all_caps_cli_vars(argv=sys.argv):
@@ -114,6 +77,7 @@ else:
 
 # OS type
 def get_os():
+    """Map the host operating system to the template’s platform categories."""
     os_name = system()
     if os_name == "Windows":
         return "windows"
@@ -147,24 +111,24 @@ if "STATA_EXE" in cli_vars:
 else:
     defaults["STATA_EXE"] = get_stata_exe()
 
-## Dates
-defaults["START_DATE"] = datetime.strptime("2005-01-01", "%Y-%m-%d")
-defaults["WARMUP_START_DATE"] = datetime.strptime("2004-01-01", "%Y-%m-%d")
-defaults["PAPER_END_DATE"] = datetime.strptime("2019-07-31", "%Y-%m-%d")
-defaults["END_DATE"] = datetime.strptime("2019-12-31", "%Y-%m-%d")
+# Analysis dates and label rules are fixed for each commit.
+START_DATE = datetime(2005, 1, 1)
+WARMUP_START_DATE = datetime(2004, 1, 1)
+PAPER_END_DATE = datetime(2019, 7, 31)
+END_DATE = datetime(2019, 12, 31)
 
-## Schedule 13D label parameters
-# Filers disclose all trades in the 60 calendar days up to the filing date
-# (paper, Sections 1-2; days_to_filing in the authors' build/get_13D.py).
-defaults["WINDOW_CALENDAR_DAYS"] = 60
-# ITI(impatient) is trained on the last 20 calendar days of the window,
-# ITI(patient) on the first 40 (paper, Section 4.1).
-defaults["IMPATIENT_CALENDAR_DAYS"] = 20
-# Price and market-cap screens at the start of the filing window (footnote 5).
-defaults["MIN_PRICE"] = 5.0
-defaults["MIN_MCAP"] = 100e6
-# Last filing year in the paper's 13D sample (1994-2018).
-defaults["PAPER_13D_LAST_YEAR"] = 2018
+# Paper Sections 1–2 and 4.1, footnote 5, and the 1994–2018 training sample.
+ANALYSIS_SETTINGS = {
+    "START_DATE": START_DATE,
+    "WARMUP_START_DATE": WARMUP_START_DATE,
+    "PAPER_END_DATE": PAPER_END_DATE,
+    "END_DATE": END_DATE,
+    "WINDOW_CALENDAR_DAYS": 60,
+    "IMPATIENT_CALENDAR_DAYS": 20,
+    "MIN_PRICE": 5.0,
+    "MIN_MCAP": 100e6,
+    "PAPER_13D_LAST_YEAR": 2018,
+}
 
 
 ## File paths
@@ -182,7 +146,7 @@ def if_relative_make_abs(path):
     WindowsPath('C:/Users/jdoe/GitRepositories/cookiecutter_chartbook/_output')
     ```
     """
-    path = Path(path)
+    path = Path(path).expanduser()
     if path.is_absolute():
         abs_path = path.resolve()
     else:
@@ -194,7 +158,6 @@ defaults = {
     "DATA_DIR": if_relative_make_abs(Path("_data")),
     "MANUAL_DATA_DIR": if_relative_make_abs(Path("data_manual")),
     "OUTPUT_DIR": if_relative_make_abs(Path("_output")),
-    "THIRTEEN_D_DIR": if_relative_make_abs(Path("_data") / "derived" / "13d"),
     **defaults,
 }
 
@@ -209,12 +172,23 @@ def config(
 ):
     """Config defines a variable that can be used in the project. The definition of variables follows
     an order of precedence:
+    Committed analysis settings take precedence over all local values.
+
     1. Command line arguments
     2. Environment variables
     3. Settings.py file
     4. Defaults defined in-line in the local file
     5. Error
     """
+
+    if var_name in ANALYSIS_SETTINGS:
+        value = ANALYSIS_SETTINGS[var_name]
+        return cast(value) if cast is not None else value
+
+    if var_name == "THIRTEEN_D_DIR":
+        return config("DATA_DIR") / "derived" / "13d"
+    if var_name == "OUTPUT_DIR":
+        return BASE_DIR / "_output"
 
     # 1. Command line arguments (highest priority)
     if var_name in cli_vars and cli_vars[var_name] is not None:
@@ -239,8 +213,8 @@ def config(
         return env_value
 
     # 3. Settings.py defaults dictionary
-    if var_name in defaults:
-        default_value = defaults[var_name]
+    if var_name in settings_py_defaults:
+        default_value = settings_py_defaults[var_name]
         # If default_value is directly usable (not a dict with metadata)
         if cast is not None:
             default_value = cast(default_value)
@@ -260,7 +234,26 @@ def config(
         ) from e
 
 
+DATA_DIR = config("DATA_DIR")
+THIRTEEN_D_DIR = config("THIRTEEN_D_DIR")
+
+
+def input_path_key(path):
+    """Record input paths without embedding the machine's data directory."""
+    path = Path(path).absolute()
+    if path.is_relative_to(DATA_DIR):
+        return (Path("_data") / path.relative_to(DATA_DIR)).as_posix()
+    return path.relative_to(BASE_DIR).as_posix()
+
+
+def resolve_input_path(key):
+    """Resolve a manifest path against this checkout or its configured data directory."""
+    path = Path(key)
+    return DATA_DIR / path.relative_to("_data") if path.is_relative_to("_data") else BASE_DIR / path
+
+
 def create_directories():
+    """Create the directories used for local data and project outputs."""
     config("DATA_DIR").mkdir(parents=True, exist_ok=True)
     config("OUTPUT_DIR").mkdir(parents=True, exist_ok=True)
 

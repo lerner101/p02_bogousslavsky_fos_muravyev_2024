@@ -1,5 +1,8 @@
 \documentclass{article}
+\pdftrailerid{}
+\pdfsuppressptexinfo=15
 \usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{lmodern}
 \usepackage{amsmath,booktabs,graphicx,float,longtable}
 \usepackage[colorlinks=true,allcolors=blue]{hyperref}
 \graphicspath{{../_output/}}
@@ -15,16 +18,15 @@
 
 \section{Project Overview}
 \cite{bogousslavsky2024informed} train a gradient-boosted tree classifier to
-recognize days on which Schedule 13D activists trade, using 41 same-day
+recognize days on which Schedule 13D activists trade, using \FullFeatures{} same-day
 liquidity, return, volatility and volume features. Applied to every stock-day,
 the classifier's probability is the Informed Trading Intensity (ITI). The paper
 shows that ITI detects informed trades better than standard liquidity
 measures, rises around earnings and M\&A announcements, predicts weaker return
 reversal, and predicts higher next-month returns.
 
-We rebuilt the pipeline end to end on a shorter sample (2005--2019 instead of
-1993--2019): we extracted 13D transaction labels from the original filing text,
-constructed all 41 features from CRSP, WRDS Intraday Indicators and supplemental
+We rebuilt the pipeline on a shorter sample (\SampleYears{}): we extracted 13D transaction labels from the original filing text,
+constructed all \FullFeatures{} features from CRSP, WRDS Intraday Indicators and supplemental
 TAQ aggregates, trained our own ITI(13D) with nested calendar-fold
 cross-validation, and replicated the downstream exhibits. Because our sample is
 shorter and our labels are reconstructed, we do not target exact equality. We
@@ -38,22 +40,23 @@ paper's sign and lies within a factor of \ScoreBand{} of the published value
 the return-reversal regression, ITI(impatient) return predictability, and the
 stability of ITI's advantage over liquidity controls in Figure~1 replicate in
 sign and magnitude. ITI(13D) return predictability replicates in sign, with
-smaller magnitude for the long-short alpha (Table~11, 0.33 of the paper's).
+smaller magnitude for the long-short alpha (Table~11, \AlphaRatio{} of the paper's).
 
 \paragraph{Where it was hard.} (i) Raw 13D data: filers' transaction tables are
-free text, so we wrote and hand-audited an extractor. (ii) TAQ: several of the
-41 features are not in WRDS Intraday Indicators and required bounded server-side
+free text, so we built an extractor and evaluated it against independently
+transcribed filings. (ii) TAQ: several of the
+\FullFeatures{} features are not in WRDS Intraday Indicators and required bounded server-side
 TAQ aggregation. (iii) Our trained ITI(13D) reaches an out-of-sample ROC AUC of
 \ModelAUC{} against the paper's \PaperAUC{}, and its yearly explanatory power is
 about half the paper's. (iv) ITI(insider) and ITI(patient) lose most of their
-return predictability in our 2005--2019 window.
+return predictability in our \SampleYears{} window.
 
 \paragraph{Data sources.} CRSP daily stock, names, delisting and index files;
 WRDS Intraday Indicators and TAQ; WRDS SEC filing text (Schedule 13D);
 Compustat quarterly earnings dates; SDC M\&A; Thomson Reuters insider filings;
 Markit securities lending; the authors' posted ITI series; the
 Boudoukh--Feldman--Kogan--Richardson news classifications; and Kenneth French's
-factors.
+factors. The Table~9 comparisons also use publicly supplied PIN benchmarks.
 
 \section{Data and Validation}
 Table~\ref{tab:validation} checks our data against benchmarks that do not depend
@@ -66,8 +69,7 @@ TAQ bucket-sum volume with WRDS Intraday Indicators (IID) market-hours volume
 Panel C and Figure~\ref{fig:validation} track coverage over time. Every
 training year keeps at least \MinCoverage{} of label rows after the feature
 screens (lowest in \MinCoverageYear{}), and our yearly ITI(13D) correlation with
-the authors' posted series never falls below \MinPearson{}. These checks run
-as tests in the pipeline (\texttt{tests/test\_data\_validation.py}).
+the authors' posted series never falls below \MinPearson{}. Automated validation tests enforce these checks.
 
 \begin{table}[H]
 \centering\small
@@ -89,8 +91,8 @@ do not come from a broken universe or a missing year.}
 \centering
 \includegraphics[width=\textwidth]{report/validation_coverage.png}
 \caption{Coverage through time. (a) 13D label rows and those with all model
-inputs; the dotted line is the 60\% tolerance. The 2019 drop is by design:
-13D training ends in 2018, so we did not collect 2019 training inputs.
+inputs; the dotted line is the \TrainingCoverageFloor\% tolerance. The 2019 drop is by design:
+13D training ends in \TrainingEndYear{}, so we did not collect 2019 training inputs.
 (b) Share of our scored stock-days present in the authors' posted file, and the
 correlation between our ITI(13D) and theirs. There are no unexplained breaks,
 and agreement is stable across market regimes.}
@@ -101,8 +103,8 @@ and agreement is stable across market regimes.}
 \centering
 \includegraphics[width=0.7\textwidth]{13d_filing_car.png}
 \caption{Cumulative abnormal return around our rebuilt 13D filings. The
-two-day filing jump matches the paper's Figure IA.1 (about 2\%), confirming that
-our filing dates and stock links are correct. The pre-filing run-up is smaller
+jump around the filing date is comparable to the paper's Figure IA.1, supporting
+the quality of our filing dates and stock links. The pre-filing run-up is smaller
 than the paper's, consistent with our weaker per-day trade signal.}
 \end{figure}
 
@@ -130,9 +132,49 @@ shorter, reconstructed label sample. Event-study peaks (Figure 4, IA.5) sit at
 or slightly right of 1. Of the points beyond the band at large ratios,
 two pass because the paper's own estimate is insignificant (Table~5 \texttt{ret}
 and \texttt{ret*turn}); two are genuine misses: Figure~4(b) ``small day $-1$''
-(3.61, no published $t$-statistic) and Table~5 \texttt{ret*ES\%} (3.35, paper
-$t=-4.94$).}
+(\SmallEarningsRatio{}, no published $t$-statistic) and Table~5 \texttt{ret*ES\%} (\SpreadInteractionRatio{}, paper
+$t=\SpreadInteractionPaperT$).}
 \end{figure}
+
+\subsection{Sample characteristics and trade detection (Tables 1--4)}
+
+\begin{table}[H]
+\centering\small
+\caption{Replication of Table 1. The project ITI has a higher mean and
+less dispersion than the posted score on the same stock-days. This is the
+bounded supplemental TAQ sample, so its moments describe the stocks we could
+score and should not be treated as full-market moments.}
+\resizebox{\textwidth}{!}{\input{../_output/report/table1.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Replication of Table 2. Held-out ITI helps explain which filing
+days have a disclosed trade after controlling for liquidity. ITI's
+association with filer turnover is more sensitive to the extracted share
+quantities. Cells give project estimates followed by published estimates
+where comparable, with $t$-statistics in parentheses.}
+\resizebox{\textwidth}{!}{\input{../_output/report/table2.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Replication of Table 3. The volume-based ITI has the strongest
+individual feature-group fit. Its coefficient retains a positive sign when
+return, volatility, and liquidity scores enter together. Cells give project
+and, where available, published estimates with $t$-statistics in parentheses.}
+\resizebox{\textwidth}{!}{\input{../_output/report/table3.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Replication of Table 4. Matching trade and non-trade days on CRSP
+turnover leaves a positive ITI difference. The association survives controls,
+indicating that stock turnover alone does not explain detection. Cells give
+project and, where available, published estimates with $t$-statistics in
+parentheses.}
+\resizebox{\textwidth}{!}{\input{../_output/report/table4.tex}}
+\end{table}
 
 \subsection{Detecting informed trading (Figures 1--3)}
 \begin{figure}[H]
@@ -188,11 +230,11 @@ announcements. The pattern replicates closely.}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.75\textwidth]{figure_04c_preview.png}
-\caption{Figure 4(c), preliminary: ITI around firm news days outside earnings
-windows (BFKR news, 2005--2015). ITI rises the day before news and peaks on day
-0, as in the paper. This version uses raw earnings dates for the exclusion
-window and does not yet apply the full control screen.}
+\includegraphics[width=0.75\textwidth]{replication/figure4c.png}
+\caption{Figure 4(c). ITI(impatient) rises around firm news after excluding
+adjusted earnings windows. Across \NewsDays{} news days, the event-day
+coefficient is \NewsDayZero{} versus \NewsDayZeroPaper{} in the paper.}
+\label{fig:news-final}
 \end{figure}
 
 \begin{figure}[H]
@@ -213,20 +255,20 @@ samples and trained our own models.
 \item \textbf{Insider sample.} Non-routine insider trades in the sense of
 Cohen, Malloy, and Pomorski, counting unclassified insiders as non-routine as
 the authors' input file does. The sample covers 2007--2012 and has
-\InsiderTradeShare\% trade days (paper: 44\%). It recovers \InsiderRecall\% of
+\InsiderTradeShare\% trade days (paper: \InsiderPaperShare\%). It recovers \InsiderRecall\% of
 the authors' sample, which we infer from the blanks; the strict CMP rule
 recovers \InsiderStrictRecall\%.
 \item \textbf{Short sample.} Markit short-interest spikes; \ShortCoverage\% of
 the authors' short-sample days fall in our spike $\pm1$-day set.
-\item \textbf{Models.} ITI models on 32 CRSP and Intraday Indicator features,
+\item \textbf{Models.} ITI models on \ReducedFeatures{} CRSP and Intraday Indicator features,
 the subset available for every stock. Out-of-fold ROC AUC for ITI(13D) is
-\ReducedAUC{} (paper, 41 features: 0.708). The yearly correlation with the
+\ReducedAUC{} (paper, \FullFeatures{} features: \PaperAUC{}). The yearly correlation with the
 posted series is \ReducedCorrImp{} for ITI(impatient) and \ReducedCorrIns{} for
 ITI(insider).
 \end{itemize}
 The paper's conclusion holds: ITI(impatient) is positive and significant in all
 four samples after controlling for PIN, APIN, GPIN and OWR. Our ITI(insider)
-coefficient is about five times the paper's. The cause is scale: our
+coefficient is \NineInsiderRatio{} times the paper's. The cause is scale: our
 out-of-fold score is tightly calibrated on its own sample, so its spread is
 narrower. The posted ITI(insider), on our sample days outside the authors'
 sample, gives \NineInsiderPosted{} ($t=\NineInsiderPostedT$), within
@@ -237,7 +279,7 @@ tolerance.
 \caption{Table 9: informed-trade indicators on ITIs, PIN-type measures,
 controls and fixed effects (filing FE in columns 1--2, stock FE in 3--4); NYSE,
 2005--2012. ITI(impatient) is \NineImpOne{} and \NineImpTwo{} in the 13D
-columns (paper: 0.330 and 0.386). BCL is not publicly available.}
+columns (paper: \NineImpOnePaper{} and \NineImpTwoPaper{}). BCL is not publicly available.}
 \resizebox{\textwidth}{!}{\input{../_output/report/table9.tex}}
 \end{table}
 
@@ -247,9 +289,9 @@ columns (paper: 0.330 and 0.386). BCL is not publicly available.}
 \caption{Table 10 Panel (a): next-month return on prior-week ITI, week fixed
 effects, stock/week clustered $t$-statistics. Controls include Kyle's lambda,
 as in the authors' code. ITI(13D) predicts returns with a coefficient of
-\TenCoef{} ($t=\TenT$), about 40\% of the paper's value, and ITI(impatient)
+\TenCoef{} ($t=\TenT$), \TenRatioPercent\% of the paper's value, and ITI(impatient)
 dominates ITI(patient), as in the paper. ITI(insider) does not predict returns
-in our 2005--2019 window. Column 6 adds the Brown--Hillegeist PIN (2005--2011,
+in our \SampleYears{} window. Column 6 adds the Brown--Hillegeist PIN (2005--2011,
 \TenSixObs{} stock-weeks): ITI(13D) is \TenSixCoef{} ($t=\TenSixT$). PIN is
 \TenSixPin{} ($t=\TenSixPinT$), against an insignificant positive value in the
 paper's 1993--2010 sample.}
@@ -261,9 +303,9 @@ paper's 1993--2010 sample.}
 \caption{Table 10 Panel (b): ITI trained separately on non-routine insider
 purchases and sales (our reduced-feature models; the authors do not post
 them). ITI(insider, buy) has the paper's sign and size, \TenBuyCoef{}
-($t=\TenBuyT$) against 0.0120. Our 2007--2012 sample has only \InsiderBuyDays{}
+($t=\TenBuyT$) against \TenBuyPaper{}. Our 2007--2012 sample has only \InsiderBuyDays{}
 purchase days (out-of-fold AUC \ReducedBuyAUC), so the test of equal buy and
-sell coefficients is not significant ($p=\TenBuySellP$; paper about 0.02).}
+sell coefficients is not significant ($p=\TenBuySellP$; paper about \TenBuySellPaperP{}).}
 \resizebox{0.8\textwidth}{!}{\input{../_output/report/table10b.tex}}
 \end{table}
 
@@ -295,6 +337,59 @@ year, and (iii) the replicated exhibits with their data. Before using either
 version of ITI, a researcher can see where the measure is robust (event
 studies, reversal, ITI(13D) and ITI(impatient) pricing) and where it is fragile
 (ITI(insider) pricing after 2005, volatility dependence).
+
+\clearpage
+\appendix
+\section{Additional validation and robustness exhibits}
+
+The figures and tables below document the model comparison, sample
+construction, and sensitivity checks behind the main results. Machine-readable
+series and intermediate extracts are available through the project repository
+and the accompanying ChartBook.
+
+\newcommand{\DiagnosticFigure}[2]{%
+  \begin{figure}[H]
+  \centering
+  \includegraphics[width=0.92\textwidth,height=0.57\textheight,keepaspectratio]{#1}
+  \caption{#2}
+  \end{figure}
+}
+
+\DiagnosticFigure{ml_model/model_performance.png}{The independently trained
+model has lower held-out ROC AUC and larger prediction errors than the paper's
+model. The shorter and reconstructed sample matters for performance.}
+
+\DiagnosticFigure{ml_model/heldout_diagnostics.png}{Held-out scores are higher
+on disclosed trade days, but their distributions overlap. Year-to-year
+variation in discrimination limits the use of a single cutoff across periods.}
+
+\DiagnosticFigure{ml_model/score_agreement.png}{Project and posted ITI(13D)
+scores move together on stock-days outside reconstructed training windows.
+The spread around the diagonal makes them imperfect substitutes.}
+
+\DiagnosticFigure{ml_model/score_distributions.png}{On identical stock-days
+the project model produces a tighter distribution than the authors' model.
+The two measures can give different results when a researcher sorts stocks
+using fixed score thresholds.}
+
+\DiagnosticFigure{ml_model/annual_comparison.png}{The project and posted ITI
+series remain positively correlated over time. Differences in their annual
+means show that agreement in ranking does not imply identical calibration.}
+
+\DiagnosticFigure{ml_model/earnings_comparison.png}{On the same stock-days,
+both ITI series rise around earnings announcements. The trained project
+model has a smaller announcement-day response than the posted series.}
+
+\DiagnosticFigure{replication/figure4.png}{The combined Figure 4 highlights
+the common rise in ITI around both scheduled earnings and other firm news.
+The response is strongest around large earnings surprises.}
+
+\DiagnosticFigure{figure_04c_preview.png}{The preliminary news-event
+specification shows a rise around the event even with the unadjusted
+earnings exclusion. The final comparison in Figure~\ref{fig:news-final}
+uses adjusted earnings dates and the full screen.}
+
+\input{../_output/report/diagnostic_tables.tex}
 
 \bibliographystyle{plain}
 \bibliography{bibliography}

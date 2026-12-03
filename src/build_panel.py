@@ -34,21 +34,25 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paper_values import ITI_NAMES  # noqa: E402
 
+from settings import DATA_DIR, END_DATE, WARMUP_START_DATE
+
 ROOT = Path(__file__).resolve().parents[1]
-WRDS = ROOT / "_data" / "wrds"
-PUBLIC = ROOT / "_data" / "public"
-OUT = ROOT / "_data" / "derived" / "panel"
-YEARS = range(2004, 2020)
+WRDS = DATA_DIR / "wrds"
+PUBLIC = DATA_DIR / "public"
+OUT = DATA_DIR / "derived" / "panel"
+YEARS = range(WARMUP_START_DATE.year, END_DATE.year + 1)
 MIN_PRICE, MIN_MCAP = 5.0, 100e6
 SKIP, HORIZON = 1, 21  # skip one trading day, then a 21-trading-day month
 
 
 def winsorize(s, lo=0.0005, hi=0.9995):
+    """Clip both tails at the supplied empirical quantiles."""
     a, b = s.quantile([lo, hi])
     return s.clip(a, b)
 
 
 def common_stock_days(year, names):
+    """Join daily CRSP observations to their historical stock-name records."""
     d = pd.read_parquet(WRDS / "crsp_daily" / f"{year}.parquet",
                         columns=["permno", "date", "prc", "ret", "vol", "shrout"])
     d["permno"] = d.permno.astype("int64")
@@ -106,6 +110,7 @@ def taq_controls(year):
 
 
 def load_iti():
+    """Read the prepared ITI partitions for the configured panel years."""
     parts = [pd.read_parquet(PUBLIC / "iti_original_through_2019" / f"year={y}") for y in YEARS]
     iti = pd.concat(parts, ignore_index=True)
     iti["permno"] = iti.permno.astype("int64")
@@ -183,6 +188,7 @@ def monthly_controls(d, ff):
 
 
 def build_daily():
+    """Build the stock-day panel with economic screens and daily controls."""
     OUT.mkdir(parents=True, exist_ok=True)
     names = pd.read_parquet(WRDS / "crsp_names.parquet", columns=["permno", "namedt", "nameendt", "shrcd", "exchcd"])
     names["permno"] = names.permno.astype("int64")
@@ -228,6 +234,7 @@ def annual_pin():
 
 
 def build_weekly():
+    """Aggregate the daily panel and construct the forward-return pricing sample."""
     cols = ["permno", "date", "ret", "prc", "vol", "mcap", "es", "lambda", "eligible", "fwd_ret", *ITI_NAMES]
     d = pd.read_parquet(OUT / "daily.parquet", columns=cols)
     ff = pd.read_parquet(PUBLIC / "ff4_daily_2004_2019.parquet")
@@ -264,6 +271,7 @@ def build_weekly():
 
 
 def main():
+    """Write the daily and weekly analysis panels."""
     stages = sys.argv[1:] or ["daily", "weekly"]
     if "daily" in stages:
         build_daily()

@@ -157,6 +157,9 @@ def test_training_scoring_and_comparison_integration(tmp_path, monkeypatch):
     for module in (train_iti, score_iti, compare_iti):
         monkeypatch.setattr(module, "ROOT", tmp_path)
         monkeypatch.setattr(module, "DATA", data)
+    for module in (train_iti, score_iti):
+        monkeypatch.setattr(module, "THIRTEEN_D_DIR", tmp_path / "_data/derived/13d")
+    monkeypatch.setattr(compare_iti, "DATA_DIR", tmp_path / "_data")
     for module in (train_iti, compare_iti):
         monkeypatch.setattr(module, "OUT", out)
     monkeypatch.setattr(train_iti, "GRID", {"max_depth": [2], "learning_rate": [0.1],
@@ -204,6 +207,7 @@ def test_earnings_comparison_uses_identical_regression_rows(tmp_path, monkeypatc
     out = root / "out"
     out.mkdir()
     monkeypatch.setattr(compare_iti, "ROOT", root)
+    monkeypatch.setattr(compare_iti, "DATA_DIR", root / "_data")
     monkeypatch.setattr(compare_iti, "OUT", out)
     def checked_earnings(d):
         assert d.permno.dtype == np.dtype("int64")
@@ -224,6 +228,7 @@ def test_data_inventory_does_not_treat_daily_dates_as_later_years(tmp_path, monk
     pd.DataFrame({"permno": [1]}).to_parquet(folder / "20040102.parquet", index=False)
     (folder / "20040102.json").write_text(json.dumps({"rows": 1, "version": 2}))
     monkeypatch.setattr(data_status, "ROOT", tmp_path)
+    monkeypatch.setattr(data_status, "DATA_DIR", tmp_path / "_data")
     data_status.main()
     report = (tmp_path / "_output/data_acquisition_status.md").read_text()
     assert "Retained later-year WRDS files outside scope: 0" in report

@@ -35,10 +35,10 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from parse_13d_filings import SCHEDULE_REF_RE, split_documents  # noqa: E402
 from schema_13d import TRANSACTIONS  # noqa: E402
-from settings import config  # noqa: E402
+from settings import DATA_DIR, config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "_data" / "wrds" / "sec_13d_filings"
+SOURCE = DATA_DIR / "wrds" / "sec_13d_filings"
 WINDOW_SLACK_DAYS = 15  # filers sometimes include a few days beyond 60
 MAX_ROW_LETTERS = 15  # letters (outside allowed row words) above which a "row" is prose
 NL = " ¦ "  # line-boundary marker kept inside squashed text
@@ -297,6 +297,7 @@ def prose_rows(flat, lo, hi):
 
 
 def item5c_block(flat):
+    """Find the disclosure of recent transactions within Item 5."""
     heads = list(ITEM5_FLAT_RE.finditer(flat)) or list(ITEM5_ANY_RE.finditer(flat))
     if not heads:
         return None, None
@@ -337,6 +338,7 @@ def exhibit_matches(label, doc_type, flat):
 
 
 def extract_filing(accession, filing_date, text):
+    """Extract candidate transactions from the filing text and referenced exhibits."""
     hi = pd.Timestamp(filing_date)
     lo = hi - pd.to_timedelta(config("WINDOW_CALENDAR_DAYS") + WINDOW_SLACK_DAYS, unit="D")
     docs = split_documents(str(text))
@@ -379,6 +381,7 @@ def extract_filing(accession, filing_date, text):
 
 
 def finalize(rows):
+    """Apply date and transaction checks and remove duplicate disclosures."""
     df = pd.DataFrame(rows)
     if df.empty:
         df = pd.DataFrame(columns=list(TRANSACTIONS) + ["region"])
@@ -396,6 +399,7 @@ def finalize(rows):
 
 
 def run(accessions=None):
+    """Extract transactions from source filings and write the extraction log."""
     rows, logs = [], []
     for path in sorted(p for p in SOURCE.glob("*.parquet")
                        if p.stem.isdigit() and 2005 <= int(p.stem) <= 2019):
@@ -413,6 +417,7 @@ def run(accessions=None):
 
 
 def main():
+    """Parse extraction options and run the filing parser."""
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--accessions", nargs="*")
     p.add_argument("--out", type=Path, default=None, help="directory for outputs")

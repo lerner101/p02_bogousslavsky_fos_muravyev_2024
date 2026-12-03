@@ -12,6 +12,8 @@ from zipfile import is_zipfile
 
 import requests
 
+from settings import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = {
     "ITIs_extended_1993_2024.zip": "https://www.dropbox.com/scl/fi/hypqrf51w15v4jgrq4srk/ITIs_extended_1993_2024.zip?dl=1&rlkey=qqxm5doaiqr5grwrfwrwayulu",
@@ -23,6 +25,7 @@ SOURCES = {
 
 
 def valid_download(path, name):
+    """Check that a downloaded file has the format expected for its source."""
     if not path.is_file():
         return False
     if name.endswith(".zip"):
@@ -37,9 +40,10 @@ def valid_download(path, name):
 
 
 def main():
-    dest = ROOT / "_data" / "public"
+    """Download the public sources and record completed files."""
+    dest = DATA_DIR / "public"
     dest.mkdir(parents=True, exist_ok=True)
-    manifest_path = ROOT / "_data" / "metadata" / "public_downloads.json"
+    manifest_path = DATA_DIR / "metadata" / "public_downloads.json"
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     for name, url in SOURCES.items():

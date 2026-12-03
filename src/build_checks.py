@@ -7,16 +7,23 @@ turn a full-period build into a truncated sample.
 import argparse
 import importlib.util
 import json
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+
+def _settings():
+    """Import settings lazily so main() can report a missing python-decouple first."""
+    import settings
+
+    return settings
 
 
 def required_extracts(component):
+    """List the WRDS extracts required for the selected build component."""
+    s = _settings()
+    START_DATE, END_DATE, WARMUP_START_DATE = s.START_DATE, s.END_DATE, s.WARMUP_START_DATE
     common = ["crsp_names", "crsp_market", "crsp_compustat_links", "compustat_earnings"]
     thirteen = ["crsp_names", "crsp_market", "sec_cusip_links"]
-    thirteen += [f"crsp_daily/{y}" for y in range(2004, 2020)]
-    thirteen += [f"sec_13d_filings/{y}" for y in range(2005, 2020)]
+    thirteen += [f"crsp_daily/{y}" for y in range(WARMUP_START_DATE.year, END_DATE.year + 1)]
+    thirteen += [f"sec_13d_filings/{y}" for y in range(START_DATE.year, END_DATE.year + 1)]
     if component == "13d":
         return thirteen
     if component == "bfkr":
@@ -25,11 +32,11 @@ def required_extracts(component):
         return sorted(set(common + thirteen))
     if component == "wrds":
         result = common + thirteen + ["crsp_delistings", "sdc_ma"]
-        for group, years in [("insider_transactions", range(2004, 2020)),
-                             ("intraday_indicators", range(2004, 2020)),
-                             ("crsp_taq_links", range(2004, 2020)),
+        for group, years in [("insider_transactions", range(WARMUP_START_DATE.year, END_DATE.year + 1)),
+                             ("intraday_indicators", range(WARMUP_START_DATE.year, END_DATE.year + 1)),
+                             ("crsp_taq_links", range(WARMUP_START_DATE.year, END_DATE.year + 1)),
                              ("markit_lending", range(2006, 2020)),
-                             ("sec_13d_index", range(2005, 2020))]:
+                             ("sec_13d_index", range(START_DATE.year, END_DATE.year + 1))]:
             result += [f"{group}/{y}" for y in years]
         return sorted(set(result))
     raise ValueError(f"Unknown component: {component}")
@@ -52,10 +59,11 @@ def check_extract(base):
     return None
 
 
-def check_iti(root, years):
+def check_iti(data_dir, years):
+    """Verify that each prepared ITI partition matches its declared row count."""
     import pyarrow.parquet as pq
 
-    folder = root / "_data/public/iti_original_through_2019"
+    folder = data_dir / "public/iti_original_through_2019"
     errors = []
     try:
         manifest = json.loads((folder / "manifest.json").read_text())
@@ -73,20 +81,25 @@ def check_iti(root, years):
     return errors
 
 
-def check_inputs(root=ROOT, component="research"):
+def check_inputs(root=None, component="research"):
+    """Check the configured data directory, or the default layout of a test checkout."""
+    s = _settings()
+    END_DATE, WARMUP_START_DATE = s.END_DATE, s.WARMUP_START_DATE
+    data_dir = s.DATA_DIR if root is None or root == s.BASE_DIR else root / "_data"
     errors = [err for name in required_extracts(component)
-              if (err := check_extract(root / "_data/wrds" / name))]
+              if (err := check_extract(data_dir / "wrds" / name))]
     if component != "wrds":
-        years = range(2005, 2016) if component == "bfkr" else range(2004, 2020)
-        errors += check_iti(root, years)
+        years = range(2005, 2016) if component == "bfkr" else range(WARMUP_START_DATE.year, END_DATE.year + 1)
+        errors += check_iti(data_dir, years)
     if component in ("bfkr", "research"):
-        source = root / "_data/public/InformationTradingVolatility_DataFile.csv"
+        source = data_dir / "public/InformationTradingVolatility_DataFile.csv"
         if not source.is_file():
             errors.append(f"{source}: missing public BFKR source CSV")
     return errors
 
 
 def main():
+    """Check local package and data readiness for the selected task."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--component", choices=["research", "13d", "bfkr", "wrds"], default="research")
     args = ap.parse_args()
@@ -99,19 +112,10 @@ def main():
     if missing_packages:
         raise SystemExit("Missing Python packages: " + ", ".join(missing_packages)
                          + ". Install requirements.txt into the environment running doit.")
-    # Current source readers use repository-local paths; do not accept overrides
-    # that would make doit dependencies and the scripts refer to different files.
-    from settings import config
-
-    for key, expected in [("DATA_DIR", ROOT / "_data"), ("OUTPUT_DIR", ROOT / "_output"),
-                          ("THIRTEEN_D_DIR", ROOT / "_data/derived/13d")]:
-        if Path(config(key)).resolve() != expected.resolve():
-            raise SystemExit(f"{key} must be {expected} for the current repository-local pipeline; "
-                             "remove custom path overrides before building.")
     errors = check_inputs(component=args.component)
     if errors:
         message = ["Required local data are missing or invalid:", *[f"  - {e}" for e in errors], "",
-                   "Git does not contain _data. Plain doit does not download data.",
+                   "Research tasks require local inputs and do not download data automatically.",
                    "Public inputs: python -m doit fetch_public prepare_public",
                    "Licensed inputs: configure your own WRDS access, then python -m doit collect_wrds",
                    "A permitted complete _data transfer can be used instead of recollection.",
