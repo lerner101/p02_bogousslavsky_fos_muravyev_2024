@@ -50,15 +50,17 @@ from build_panel import winsorize  # noqa: E402
 from regress import fe_ols_chunked  # noqa: E402
 from replicate_exhibits import earnings_events as shared_earnings_events  # noqa: E402
 
+from settings import DATA_DIR, PAPER_END_DATE, START_DATE, input_path_key
+
 ROOT = Path(__file__).resolve().parents[1]
-PANEL = ROOT / "_data" / "derived" / "panel"
-WRDS = ROOT / "_data" / "wrds"
-BFKR = ROOT / "_data" / "derived" / "bfkr"
-DERIVED = ROOT / "_data" / "derived" / "figure4"
+PANEL = DATA_DIR / "derived" / "panel"
+WRDS = DATA_DIR / "wrds"
+BFKR = DATA_DIR / "derived" / "bfkr"
+DERIVED = DATA_DIR / "derived" / "figure4"
 OUT = ROOT / "_output" / "replication"
 
-SAMPLE_START, SAMPLE_END = pd.Timestamp("2005-01-01"), pd.Timestamp("2019-07-31")
-NEWS_START, NEWS_END = pd.Timestamp("2005-01-01"), pd.Timestamp("2015-12-31")
+SAMPLE_START, SAMPLE_END = pd.Timestamp(START_DATE), pd.Timestamp(PAPER_END_DATE)
+NEWS_START, NEWS_END = pd.Timestamp(START_DATE), pd.Timestamp("2015-12-31")
 EA_DAYS = list(range(-10, 11))
 NEWS_DAYS = list(range(-5, 6))
 # Authors' controls are ES%, lambda, depth, rvol, turn, OI, |OI|, ret; lambda is unavailable here.
@@ -445,7 +447,7 @@ def write_reports(tables, info):
                 "sample": [str(SAMPLE_START.date()), str(SAMPLE_END.date())],
                 "news_sample": [str(NEWS_START.date()), str(NEWS_END.date())],
                 "controls_screen": CONTROLS, "deviations": DEVIATIONS, "counts": info,
-                "inputs": {str(p.relative_to(ROOT)).replace("\\", "/"): {"bytes": p.stat().st_size}
+                "inputs": {input_path_key(p): {"bytes": p.stat().st_size}
                            for p in [PANEL / "daily.parquet", WRDS / "compustat_earnings.parquet",
                                      WRDS / "crsp_compustat_links.parquet", BFKR / "news_daily.parquet"]
                            if p.exists()}}

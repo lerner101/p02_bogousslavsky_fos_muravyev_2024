@@ -48,9 +48,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_panel import winsorize  # noqa: E402
 from regress import adjusted_within_r2, fe_ols  # noqa: E402
 
+from settings import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
-DERIVED = ROOT / "_data" / "derived"
-PUBLIC = ROOT / "_data" / "public"
+DERIVED = DATA_DIR / "derived"
+PUBLIC = DATA_DIR / "public"
 OUT = ROOT / "_output" / "replication"
 START, END = "2005-01-01", "2012-12-31"
 PINS = {"cpie_pin": "PIN", "cpie_dy": "APIN", "cpie_gpin": "GPIN", "cpie_owr": "OWR"}
@@ -85,6 +87,7 @@ def daily():
 
 
 def samples(d):
+    """Assemble the four informed-trading samples for the Table 9 regressions."""
     lab = pd.read_parquet(DERIVED / "13d" / "labels_daily.parquet",
                           columns=["filing", "permno", "date", "itrade", "patient"])
     lab["permno"] = lab.permno.astype("int64")
@@ -126,6 +129,7 @@ def label(var):
 
 
 def run(col, spec, frame, y, fe, oof):
+    """Estimate the Table 9 specifications and collect the coefficients and fit statistics."""
     xs, own = regressors(col, spec)
     s = frame.copy()
     # Out-of-fold scores on the model's own sample replace the full-panel scores.
@@ -152,6 +156,7 @@ def run(col, spec, frame, y, fe, oof):
 
 
 def main():
+    """Write the Table 9 estimates for the primary and comparison specifications."""
     d, oof = daily()
     sm = samples(d)
     rows = []

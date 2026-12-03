@@ -17,8 +17,10 @@ from xgboost import XGBClassifier
 from build_iti_features import sha256
 from iti_features import ALLOW_MISSING, FEATURES, REQUIRED_FEATURES
 
+from settings import DATA_DIR, START_DATE, THIRTEEN_D_DIR, config
+
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "_data/derived/ml_model"
+DATA = DATA_DIR / "derived/ml_model"
 OUT = ROOT / "_output/ml_model"
 GRID = {"max_depth": [2, 3, 4], "learning_rate": [0.03, 0.1],
         "n_estimators": [200, 500], "min_child_weight": [1, 10]}
@@ -68,12 +70,14 @@ def calendar_folds(labels, n_splits=5):
 
 
 def classifier(params, jobs=2):
+    """Create the seeded XGBoost classifier used for training and tuning."""
     return XGBClassifier(**params, objective="binary:logistic", eval_metric="logloss",
                          subsample=1, colsample_bytree=1, reg_lambda=1, reg_alpha=0,
                          random_state=42, n_jobs=jobs, tree_method="hist", device="cpu")
 
 
 def metrics(y, p):
+    """Compute discrimination, log loss and absolute prediction error."""
     return {"roc_auc": roc_auc_score(y, p) if len(np.unique(y)) == 2 else np.nan,
             "log_loss": log_loss(y, p, labels=[0, 1]), "mae": mean_absolute_error(y, p)}
 
@@ -104,6 +108,7 @@ def select_params(training, fold_universe, jobs=2, features=FEATURES):
 
 
 def main():
+    """Tune and train the full ITI model and save held-out predictions."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--jobs", type=int, default=2)
     args = ap.parse_args()
@@ -117,9 +122,9 @@ def main():
         raise ValueError("Feature missingness policy changed; rebuild features before training")
     if manifest["feature_sha256"] != sha256(DATA / "features.parquet"):
         raise ValueError("Feature fingerprint differs from manifest; rebuild features")
-    labels_path = ROOT / "_data/derived/13d/labels_daily.parquet"
+    labels_path = THIRTEEN_D_DIR / "labels_daily.parquet"
     labels = pd.read_parquet(labels_path)
-    labels = labels[labels.filing_date.dt.year.between(2005, 2018) & labels.date.ge("2005-01-01")].copy()
+    labels = labels[labels.filing_date.dt.year.between(START_DATE.year, config("PAPER_13D_LAST_YEAR")) & labels.date.ge(START_DATE)].copy()
     labels["outer_fold"] = calendar_folds(labels)
     features = pd.read_parquet(DATA / "features.parquet")
     d = labels.drop(columns=[c for c in FEATURES if c in labels]).merge(

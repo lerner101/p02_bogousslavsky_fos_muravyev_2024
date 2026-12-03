@@ -64,7 +64,6 @@ def test_duplicate_panel_keys_raise():
 
 
 def test_regression_recovers_known_effect_with_stock_fixed_effects():
-    pytest.importorskip("linearmodels")
     rng = np.random.default_rng(123)
     d = pd.MultiIndex.from_product([range(10), pd.bdate_range("2010-01-04", periods=80)],
                                   names=["permno", "date"]).to_frame(index=False)

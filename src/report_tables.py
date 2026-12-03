@@ -17,9 +17,11 @@ from paper_values import (
     TABLE4_B,
 )
 
+from settings import DATA_DIR, END_DATE, WARMUP_START_DATE, input_path_key, resolve_input_path
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / '_output/replication'
-ML = ROOT / '_data/derived/ml_model'
+ML = DATA_DIR / 'derived/ml_model'
 
 
 def compare_regressions(number, reference, r2=None):
@@ -75,7 +77,7 @@ def main():
         if sha256(ML / filename) != manifest[key]:
             raise ValueError(f'Original full-model input changed: {filename}')
     for relative, expected in models['input_sha256'].items():
-        if sha256(ROOT / relative) != expected:
+        if sha256(resolve_input_path(relative)) != expected:
             raise ValueError(f'Group training input changed: {relative}')
     sample_rows = []
     for n in (2, 3, 4):
@@ -151,15 +153,15 @@ def main():
              ROOT / 'src/replicate_iti_figures.py', ROOT / 'src/paper_values.py',
              ML / 'model_manifest.json', ML / 'iti_13d.json', ML / 'raw_features.parquet',
              ML / 'scores.parquet', ML / 'group_models.json', ML / 'group_oof_predictions.parquet',
-             ROOT / '_data/derived/panel/table1_local.parquet']
-    paths += [ROOT / relative for relative in models['input_sha256']]
-    paths += [ROOT / f'_data/wrds/{folder}/{year}.parquet' for year in range(2004, 2020)
+             DATA_DIR / 'derived/panel/table1_local.parquet']
+    paths += [resolve_input_path(relative) for relative in models['input_sha256']]
+    paths += [DATA_DIR / f'wrds/{folder}/{year}.parquet' for year in range(WARMUP_START_DATE.year, END_DATE.year + 1)
               for folder in ('crsp_daily', 'intraday_indicators', 'crsp_taq_links')]
-    paths += list((ROOT / '_data/public/iti_original_through_2019').rglob('*.parquet'))
+    paths += list((DATA_DIR / 'public/iti_original_through_2019').rglob('*.parquet'))
     paths += [OUT / f'table{n}.csv' for n in (1, 2, 3, 4)]
     paths += [OUT / 'table1_coverage.json', OUT / 'table2_turnover_diagnostics.csv', OUT / 'table2_turnover_sensitivity.csv']
     (OUT / 'tables_manifest.json').write_text(json.dumps({
-        'input_and_table_sha256': {str(p.relative_to(ROOT)): sha256(p) for p in paths},
+        'input_and_table_sha256': {input_path_key(p): sha256(p) for p in paths},
         'group_metrics': models['groups'], 'table1_coverage': coverage}, indent=2) + '\n')
     print('Validated Tables 1–4; wrote tables_comparison.md and tables_manifest.json')
 

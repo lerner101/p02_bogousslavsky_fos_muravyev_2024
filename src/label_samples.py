@@ -18,10 +18,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from settings import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
-WRDS = ROOT / "_data" / "wrds"
-PANEL = ROOT / "_data" / "derived" / "panel"
-PUBLIC = ROOT / "_data" / "public"
+WRDS = DATA_DIR / "wrds"
+PANEL = DATA_DIR / "derived" / "panel"
+PUBLIC = DATA_DIR / "public"
 
 
 def cusip_links():

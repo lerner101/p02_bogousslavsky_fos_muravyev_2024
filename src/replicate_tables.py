@@ -31,12 +31,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paper_values import ITI_NAMES, TABLE4_TURN_GAP
 from regress import fe_ols
 
+from settings import DATA_DIR, PAPER_END_DATE, START_DATE, THIRTEEN_D_DIR, resolve_input_path
+
 ROOT = Path(__file__).resolve().parents[1]
-ML = ROOT / "_data/derived/ml_model"
-LABELS = ROOT / "_data/derived/13d/labels_daily.parquet"
-PANEL = ROOT / "_data/derived/panel/table1_local.parquet"
+ML = DATA_DIR / "derived/ml_model"
+LABELS = THIRTEEN_D_DIR / "labels_daily.parquet"
+PANEL = DATA_DIR / "derived/panel/table1_local.parquet"
 OUT = ROOT / "_output/replication"
-SAMPLE_START, SAMPLE_END = "2005-01-01", "2019-07-31"
+SAMPLE_START, SAMPLE_END = START_DATE, PAPER_END_DATE
 # Table 2 controls as listed in the table (the text also mentions price impact).
 CONTROLS = ["es", "lambda", "depth", "rvol", "turn", "oi", "abs_oi", "ret"]
 SCORE = "ITI(13D)"
@@ -154,7 +156,7 @@ def build_table1_panel():
                         on=["permno", "date"], how="left", validate="one_to_one")
     benchmarks = []
     for year in sorted(panel.date.dt.year.unique()):
-        path = ROOT / f"_data/public/iti_original_through_2019/year={year}"
+        path = DATA_DIR / f"public/iti_original_through_2019/year={year}"
         require(path)
         part = pd.read_parquet(path, columns=["permno", "date", *ITI_NAMES])
         benchmarks.append(part.merge(panel.loc[panel.date.dt.year.eq(year), ["permno", "date"]],
@@ -167,6 +169,7 @@ def build_table1_panel():
 
 
 def table1():
+    """Summarize ITI and the table controls on the available stock-day sample."""
     require(LABELS)
     panel = build_table1_panel()
     acquired_rows = len(panel)
@@ -223,6 +226,7 @@ def table2_frame(d):
 
 
 def table2():
+    """Estimate the within-filing trade and turnover specifications."""
     data = load_13d_sample()
     out = table2_frame(data)
     data.loc[data["13Dturn"].gt(1) | data["13Dturn_dollar_proxy"].gt(1)].to_parquet(
@@ -262,6 +266,7 @@ def table3_frame(d):
 
 
 def table3():
+    """Compare full-model and feature-group ITI using held-out predictions."""
     path = ML / "group_oof_predictions.parquet"
     if not path.exists():
         raise SystemExit(f"Missing {path}: run `doit iti_train_groups` first (four extra model fits).")
@@ -271,7 +276,7 @@ def table3():
     require(ML / "group_models.json")
     checkpoint = json.loads((ML / "group_models.json").read_text())
     for relative, expected in checkpoint["input_sha256"].items():
-        if sha256(ROOT / relative) != expected:
+        if sha256(resolve_input_path(relative)) != expected:
             raise ValueError(f"Group-model input changed: {relative}")
     groups = pd.read_parquet(path, columns=["filing", "permno", "date", *GROUP_ITIS])
     from replicate_iti_figures import heldout_predictions
@@ -336,12 +341,14 @@ def table4_frame(d):
 
 
 def table4():
+    """Estimate within-filing differences on the turnover-matched sample."""
     out = table4_frame(load_13d_sample())
     out.to_csv(OUT / "table4.csv", index=False)
     return out
 
 
 def main():
+    """Rebuild the selected Tables 1–4."""
     OUT.mkdir(parents=True, exist_ok=True)
     wanted = sys.argv[1:] or ["table1", "table2", "table3", "table4"]
     for name in wanted:

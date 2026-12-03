@@ -16,8 +16,10 @@ from regress import fe_ols
 from replicate_exhibits import earnings_events, event_offsets
 from train_iti import PAPER, metrics
 
+from settings import DATA_DIR, END_DATE, PAPER_END_DATE, START_DATE, WARMUP_START_DATE
+
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "_data/derived/ml_model"
+DATA = DATA_DIR / "derived/ml_model"
 OUT = ROOT / "_output/ml_model"
 
 
@@ -36,16 +38,17 @@ def finish(fig, name):
 
 
 def earnings_comparison(matched):
+    """Compare the published and project ITI earnings regressions on identical rows."""
     stocks = matched.permno.unique().tolist()
-    daily = pd.concat([pd.read_parquet(ROOT / f"_data/wrds/crsp_daily/{y}.parquet",
+    daily = pd.concat([pd.read_parquet(DATA_DIR / f"wrds/crsp_daily/{y}.parquet",
                       columns=["permno", "date", "ret", "vol"], filters=[("permno", "in", stocks)])
-                       for y in range(2004, 2020)], ignore_index=True)
+                       for y in range(WARMUP_START_DATE.year, END_DATE.year + 1)], ignore_index=True)
     # WRDS stores nullable Int64, while earnings_events constructs numpy int64.
     # merge_asof requires identical identifier dtypes on both sides.
     daily["permno"] = daily.permno.astype("int64")
     daily = daily.sort_values(["permno", "date"]).reset_index(drop=True)
     events = earnings_events(daily)
-    events = events[events.day0.between("2005-01-01", "2019-07-31")]
+    events = events[events.day0.between(START_DATE, PAPER_END_DATE)]
     indicators, _ = event_offsets(daily, events)
     names = [f"day_{k}" for k in range(-10, 11)]
     daily[names] = indicators
@@ -77,12 +80,13 @@ def earnings_comparison(matched):
 
 
 def main():
+    """Validate the project’s held-out results against published metrics and author scores."""
     OUT.mkdir(parents=True, exist_ok=True)
     model_manifest = json.loads((DATA / "model_manifest.json").read_text())
     scores = pd.read_parquet(DATA / "scores.parquet").rename(columns={"ITI(13D)": "project"})
-    base = scores[scores.date.le("2019-07-31") & ~scores.in_training_window].copy()
+    base = scores[scores.date.le(PAPER_END_DATE) & ~scores.in_training_window].copy()
     stocks = base.permno.unique().tolist()
-    paths = sorted((ROOT / "_data/public/iti_original_through_2019").glob("year=*/*.parquet"))
+    paths = sorted((DATA_DIR / "public/iti_original_through_2019").glob("year=*/*.parquet"))
     authors = pd.concat([pd.read_parquet(p, columns=["permno", "date", "ITI(13D)"],
                         filters=[("permno", "in", stocks)]) for p in paths], ignore_index=True)
     authors = authors.rename(columns={"ITI(13D)": "author"})

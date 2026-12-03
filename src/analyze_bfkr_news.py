@@ -12,8 +12,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from settings import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "_data/derived/bfkr"
+DATA = DATA_DIR / "derived/bfkr"
 CONTROLS = ["ES%", "lambda", "depth", "rvol", "turn", "OI", "|OI|", "ret"]
 SCORES = ["ITI(13D)", "ITI(patient)", "ITI(impatient)"]
 
@@ -85,13 +87,13 @@ def main():
         ap.error("Preview uses the unadjusted local earnings input and no controls; omit --controls/--earnings")
     news = pd.read_parquet(DATA / "news_daily.parquet")
     # Retain the entire available sequence when creating lags and earnings exclusions.
-    market = pd.read_parquet(ROOT / "_data/wrds/crsp_market.parquet", columns=["date"])
+    market = pd.read_parquet(DATA_DIR / "wrds/crsp_market.parquet", columns=["date"])
     earnings = pd.read_parquet(args.earnings or DATA / "earnings_unadjusted.parquet")
     require_keys(earnings, "earnings")
     if not args.preview and not earnings.date.isin(market.date).all():
         raise ValueError("Adjusted earnings must already be aligned to dates in the market calendar")
     design, excluded = event_design(news, earnings, market.date)
-    parts = sorted((ROOT / "_data/public/iti_original_through_2019").glob("year=*/*.parquet"))
+    parts = sorted((DATA_DIR / "public/iti_original_through_2019").glob("year=*/*.parquet"))
     parts = [p for p in parts if args.start_year <= int(p.parent.name.split("=")[1]) <= args.end_year]
     if not parts:
         raise ValueError("No original-vintage ITI partitions for requested years")

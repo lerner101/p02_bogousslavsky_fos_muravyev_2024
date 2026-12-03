@@ -1,13 +1,14 @@
 """Build readiness and dependency graph tests, using temporary source extracts."""
 
 import json
+import os
 import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pandas as pd
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -17,6 +18,7 @@ from download_public_data import valid_download
 
 
 def ready_sources(root):
+    """Write nonempty stand-ins for all files checked by research preflight."""
     for name in required_extracts("research"):
         base = root / "_data/wrds" / name
         base.parent.mkdir(parents=True, exist_ok=True)
@@ -61,7 +63,7 @@ def test_bfkr_can_run_without_crsp_daily_but_research_cannot(tmp_path):
     assert check_inputs(tmp_path, "research")
 
 
-def test_default_graph_has_all_implemented_outputs_and_no_network_tasks(monkeypatch):
+def test_submission_and_research_have_separate_dependency_graphs(monkeypatch):
     monkeypatch.chdir(ROOT)
     namespace = runpy.run_path(str(ROOT / "dodo.py"))
     tasks = {name[5:]: fn() for name, fn in namespace.items() if name.startswith("task_")}
@@ -81,6 +83,10 @@ def test_default_graph_has_all_implemented_outputs_and_no_network_tasks(monkeypa
 
     for name in namespace["DOIT_CONFIG"]["default_tasks"]:
         visit(name)
+    assert {"report", "tests", "scorecard", "validation_exhibits", "build_chartbook_site"} <= visited
+    assert not {"preflight", "research", "13d_inputs", "bfkr_inputs"} & visited
+    visited.clear()
+    visit("research")
     assert {"preflight", "tests", "13d_filings", "13d_transactions", "13d_links",
             "13d_authors_windows", "13d_labels", "13d_validation", "13d_extraction_eval",
             "bfkr_news", "bfkr_preview", "data_status", "build_summary"} <= visited
@@ -92,10 +98,7 @@ def test_default_graph_has_all_implemented_outputs_and_no_network_tasks(monkeypa
 
 
 def test_doit_clean_checkout_reports_missing_inputs(tmp_path):
-    pytest.importorskip("doit")
     # Only preflight is selected: no project data, credentials or download targets.
-    import shutil
-
     shutil.copy(ROOT / "dodo.py", tmp_path / "dodo.py")
     shutil.copytree(ROOT / "src", tmp_path / "src", ignore=shutil.ignore_patterns("__pycache__"))
     result = subprocess.run([sys.executable, "-m", "doit", "preflight"], cwd=tmp_path,
@@ -103,7 +106,7 @@ def test_doit_clean_checkout_reports_missing_inputs(tmp_path):
     output = result.stdout + result.stderr
     assert result.returncode != 0
     assert "Required local data are missing" in output
-    assert "Plain doit does not download data" in output
+    assert "Research tasks require local inputs" in output
     assert "collect_wrds" in output
     assert not (tmp_path / "_data/wrds").exists()
 
@@ -133,3 +136,34 @@ def test_bfkr_downloader_rejects_html_response(tmp_path):
     assert not valid_download(path, name)
     path.write_text("ticker,date,CC_day_type,CO_day_type,OC_day_type\nA,03jan2005,1,0,1\n")
     assert valid_download(path, name)
+
+
+def test_dotenv_relocates_data_but_cannot_change_analysis_dates(tmp_path):
+    """Exercise the real config loader with conflicting process and .env values."""
+    src = tmp_path / "src"
+    src.mkdir()
+    shutil.copy(ROOT / "src/settings.py", src)
+    (tmp_path / ".env").write_text(
+        "DATA_DIR=separate-data\nSTART_DATE=1993-01-01\nEND_DATE=2025-12-31\n"
+        "WINDOW_CALENDAR_DAYS=5\n",
+        encoding="utf-8",
+    )
+    environment = os.environ | {"END_DATE": "2024-01-01"}
+    environment.pop("DATA_DIR", None)
+    result = subprocess.run(
+        [sys.executable, "-c",
+         'from settings import DATA_DIR, THIRTEEN_D_DIR, config, input_path_key, resolve_input_path; '
+         'assert DATA_DIR.name == "separate-data"; '
+         'assert config("START_DATE").year == 2005 and config("END_DATE").year == 2019; '
+         'assert config("WINDOW_CALENDAR_DAYS") == 60; '
+         'assert THIRTEEN_D_DIR == DATA_DIR / "derived" / "13d"; '
+         'assert input_path_key(THIRTEEN_D_DIR) == "_data/derived/13d"; '
+         'assert resolve_input_path("_data/derived/13d") == THIRTEEN_D_DIR',
+         '--START_DATE=1980-01-01'],
+        cwd=src,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

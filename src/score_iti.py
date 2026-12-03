@@ -9,8 +9,10 @@ from xgboost import XGBClassifier
 from build_iti_features import sha256
 from iti_features import ALLOW_MISSING, FEATURES
 
+from settings import DATA_DIR, END_DATE, START_DATE, THIRTEEN_D_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "_data/derived/ml_model"
+DATA = DATA_DIR / "derived/ml_model"
 
 
 def window_flags(keys, labels):
@@ -29,6 +31,7 @@ def window_flags(keys, labels):
 
 
 def main():
+    """Apply the trained full ITI model to eligible stock-days."""
     manifest = json.loads((DATA / "model_manifest.json").read_text())
     if manifest["feature_order"] != FEATURES:
         raise ValueError("Feature order differs from fitted model")
@@ -39,14 +42,14 @@ def main():
     if manifest["model_sha256"] != sha256(DATA / "iti_13d.json"):
         raise ValueError("Model fingerprint differs from manifest")
     d = pd.read_parquet(DATA / "features.parquet")
-    d = d[d.complete & d.eligible & d.date.between("2005-01-01", "2019-12-31")].copy()
+    d = d[d.complete & d.eligible & d.date.between(START_DATE, END_DATE)].copy()
     if d.empty:
         raise ValueError("No complete eligible stock-days available for scoring")
     model = XGBClassifier()
     model.load_model(DATA / "iti_13d.json")
     result = d[["permno", "date"]].copy()
     result["ITI(13D)"] = model.predict_proba(d[FEATURES])[:, 1]
-    result["in_training_window"] = window_flags(result, pd.read_parquet(ROOT / "_data/derived/13d/labels_daily.parquet"))
+    result["in_training_window"] = window_flags(result, pd.read_parquet(THIRTEEN_D_DIR / "labels_daily.parquet"))
     if result.duplicated(["permno", "date"]).any() or not result["ITI(13D)"].between(0, 1).all():
         raise ValueError("Invalid score keys or range")
     result.to_parquet(DATA / "scores.parquet", index=False)

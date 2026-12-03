@@ -16,9 +16,11 @@ from sklearn.tree import DecisionTreeRegressor
 from build_iti_features import sha256
 from iti_features import ALLOW_MISSING, FEATURES, REQUIRED_FEATURES, link_indicators
 
+from settings import DATA_DIR, input_path_key
+
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "_data/derived/ml_model"
-WRDS = ROOT / "_data/wrds"
+DATA = DATA_DIR / "derived/ml_model"
+WRDS = DATA_DIR / "wrds"
 OUT = ROOT / "_output/replication"
 BENCHMARKS = ROOT / "data_manual/iti_figure_benchmarks"
 KEY = ["permno", "date"]
@@ -98,6 +100,7 @@ def adjusted_r2(sample, predictors):
 
 
 def annual_stability(predictions, controls):
+    """Estimate adjusted fit by year for the project score and control models."""
     data = predictions.merge(controls, on=KEY, how="left", validate="many_to_one")
     data["year"] = data.date.dt.year
     matched = data.dropna(subset=CONTROLS).copy()
@@ -165,6 +168,7 @@ def fitted_sample(predictions):
 
 
 def partial_dependence(model, features, feature, bins=100, bounds=None):
+    """Average model predictions while varying one feature across its grid."""
     observed = features[feature]
     lower, upper = bounds if bounds is not None else observed.quantile([0.01, 0.99])
     if lower == upper:
@@ -234,6 +238,7 @@ def figure2(data, manifest):
 
 def fit_surrogate(data):
     # Require at least 1% of the sample per leaf to discourage very small splits.
+    """Fit a shallow decision tree to approximate the trained ITI model."""
     model = DecisionTreeRegressor(max_depth=3, min_samples_leaf=0.01, random_state=0)
     model.fit(data[FEATURES], data[SCORE])
     return model
@@ -381,23 +386,24 @@ def comparison_report(selected, predictions):
               "Differences cannot be attributed to sample dates alone. Published curve precision is limited by raster resolution, axis calibration, dashed-line gaps and narrow spikes. "
               "The eight-versus-nine control discrepancy and the paper's tree sample-count/fit inconsistencies are preserved explicitly."), ""]
     (OUT / "figures1_3_comparison.md").write_text("\n".join(lines))
-    inputs = {str(p.relative_to(ROOT)): sha256(p) for p in
+    inputs = {input_path_key(p): sha256(p) for p in
               [DATA / "oof_predictions.parquet", BENCHMARKS / "provenance.json",
                *[BENCHMARKS / f"figure{n}.csv" for n in sorted(selected)]]}
     for path in [DATA / "model_manifest.json", DATA / "features.parquet", DATA / "iti_13d.json"]:
         if path.exists():
-            inputs[str(path.relative_to(ROOT))] = sha256(path)
+            inputs[input_path_key(path)] = sha256(path)
     inputs[str(Path(__file__).relative_to(ROOT))] = sha256(Path(__file__))
     if 1 in selected:
         paths = [DATA / "raw_features.parquet"]
         for year in sorted(predictions.date.dt.year.unique()):
             paths.extend(WRDS / folder / f"{year}.parquet"
                          for folder in ("crsp_daily", "crsp_taq_links", "intraday_indicators"))
-        inputs.update({str(path.relative_to(ROOT)): sha256(path) for path in paths})
+        inputs.update({input_path_key(path): sha256(path) for path in paths})
     (OUT / "figures1_3_manifest.json").write_text(json.dumps({"figures_generated": sorted(selected), "input_sha256": inputs}, indent=2) + "\n")
 
 
 def main():
+    """Rebuild the selected replication figures and record their inputs."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--figure", type=int, choices=(1, 2, 3), action="append",
                         help="Build only this figure. Repeat to select multiple figures.")

@@ -1,10 +1,11 @@
 [project]
+id = "lerner101/p02_bogousslavsky_fos_muravyev_2024"
 name = "Informed Trading Intensity"
 description = "Replication and extension of Bogousslavsky, Fos, and Muravyev (2024)"
 maintainer = "Jacob Lerner, Andrew Arbitman, Andrew McLaughlin, Nate Lee"
 contributors = ["Jacob Lerner", "Andrew Arbitman", "Andrew McLaughlin", "Nate Lee"]
 os_compatibility = ["Windows", "Linux", "macOS"]
-requires_chartbook = ">=0.4.0"
+requires_chartbook = ">=0.6.0"
 
 [scripts]
 build = "doit"

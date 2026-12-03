@@ -96,83 +96,74 @@ exact screenshot filenames, status notes and dependency roles.
 | Insider buy/sell predictions — Project separate opportunistic insider models | Absent; ZIP has example 2000-2001 slices only | Table 10(b) general sample 1993-07/2019 subject to model coverage<br>Full-period predictions unavailable | Separate insider buy and sell regressors | T10(b) | `_data/derived/models/insider_buy_sell_predictions.parquet [PROPOSED]`<br>`Replication Code-20220087.zip` | Missing full sample; filenames proposed |
 | Weekly pricing and portfolio panel — Project aggregation of ITI CRSP and controls | Not built | 1993-07/2019<br>Shorter history and transformations missing | Prior-week scores; future monthly returns; beta; momentum; volatility; Amihud; portfolio formation | T10; T11 | `_data/derived/panels/weekly_pricing.parquet [PROPOSED]` | Missing; filename proposed |
 
-## Setup
+## Build from a clean clone
 
-Use Python 3.13 and `uv` to create the environment and install dependencies.
-Python 3.14 may select package versions without compatible wheels for this
-project's dependency set, causing pip to attempt a local source build.
+The public build regenerates the replication scorecard, validation exhibits,
+LaTeX tables, PDF report and ChartBook site from the committed research
+outputs. It also runs the credential-free test suite.
+
+Install Python 3.13 and a TeX distribution that provides `latexmk`,
+`pdflatex` and the standard LaTeX packages. On Debian or Ubuntu, the
+`latexmk`, `lmodern` and `texlive-latex-extra` packages provide these tools. On macOS,
+use MacTeX and ensure `/Library/TeX/texbin` is on your PATH.
+
+From the repository root:
 
 ```bash
-uv venv --python 3.13 .venv-py313
+python3.13 -m venv .venv-py313
 source .venv-py313/bin/activate
-uv pip install -r requirements.txt
+python -m pip install -r requirements.txt
+chartbook trust
+python -m doit
 ```
 
-On Windows, activate with `.venv-py313\Scripts\Activate.ps1` in PowerShell.
-Copy `.env.example` to `.env` and set your WRDS username and local paths when
-using data access. Never commit credentials or licensed raw data. Each teammate
-needs their own WRDS login and product access; see the
-[data setup and resume instructions](docs_src/site/project_overview/data_acquisition.md).
+On Windows, activate with `.venv-py313\Scripts\Activate.ps1` and use
+`py -3.13 -m venv .venv-py313` to create the environment. Open
+`reports/report.pdf` for the report and `docs/index.html` for the site.
+To run only the tests, use `python -m doit check`.
 
-## Commands
+## Verify the GitHub Pages deployment
+
+The [public ChartBook site](https://lerner101.github.io/p02_bogousslavsky_fos_muravyev_2024/)
+is published by [Publish ChartBook site](https://github.com/lerner101/p02_bogousslavsky_fos_muravyev_2024/actions/workflows/pages.yml)
+after each push to `main`. In GitHub, **Settings → Pages** uses **GitHub Actions**
+as the source. After merging, find the run for your commit and confirm that both
+**build** and **deploy** are green. Open the URL from the deployment and follow
+**Browse exhibits** to check the public charts and tables.
+
+## Rebuild research outputs from source data
+
+WRDS source extracts and supplemental TAQ aggregates require licensed access.
+Copy `.env.example` to `.env`, set your WRDS username, and configure
+your own libpq password file. Set `DATA_DIR` if your data live outside
+the checkout. The default is `_data`.
 
 ```bash
-doit                            # Build implemented research outputs from local data
-doit preflight                  # Check required local data before building
-doit check                      # Run tests; no downloads or credentials required
-doit list                       # List available tasks
-doit build_chartbook_site       # Build the ChartBook site into docs/
-doit report                     # Compile reports/report.pdf
-python src/download_public_data.py    # Obtain public source archives
-python src/prepare_public_data.py     # Prepare public inputs through 2019
-python src/collect_wrds.py core indicators lending links --end-year 2019
-python src/collect_wrds.py sec --start-year 2005 --end-year 2019
-python src/data_status.py             # Inspect completed data in this checkout
-doit fetch_public                    # Explicit public downloads, including BFKR CSV
-doit prepare_public                  # Rebuild prepared public inputs from local archives
-doit collect_wrds                    # Explicit licensed WRDS collection; own access required
-python src/prepare_bfkr_news.py       # Link the locally supplied BFKR news CSV
-doit figure4                         # Build all three Figure 4 panels using local inputs
-doit bfkr_preview                    # Earlier Figure 4(c) diagnostic
-doit iti_figures                     # Build Figures 1–3 from the saved ML run
-doit publish                         # Clean clone, no data: scorecard, validation, tests, report
-doit build_chartbook_site            # Clean clone, no data: public site into docs/
-doit tables                          # Tables 1, 2, 4 on local data
-doit iti_train_groups                # Train the four additional Table 3 group models
-doit table3                          # Table 3 from completed group predictions
-doit tables_report                   # Validate and compare Tables 1–4
+python -m doit fetch_public
+python -m doit prepare_public
+python -m doit collect_wrds
+python -m doit preflight
+python -m doit research
 ```
 
-**From a clean clone without data access**, `doit publish` rebuilds the
-replication scorecard, the data-validation exhibits, all tests and
-`reports/report.pdf` from the committed `_output/` files.
-
-The report requires a LaTeX distribution with `latexmk` and `pdflatex`.
-The default build runs the implemented 13D and preliminary news pipelines,
-tests and validation reports. It **requires local `_data/` inputs** and does
-**not download data automatically**. A clone alone cannot reproduce the research
-outputs. This checkout still needs CRSP daily 2015–2019 before the full default
-build can pass. The pipeline does not yet reproduce all 13 screenshots.
-
-See the [build and professor handoff instructions](docs_src/site/project_overview/build.md)
-for exact required data, first-time acquisition commands, outputs, and the
-credential-free CI/check path. With a complete permitted data handoff, the
-professor can run `python -m doit` without WRDS credentials or original archives.
-
-The BFKR news preview uses unadjusted earnings dates and an incomplete sample
-screen; it is not a final replication. See the [news analysis instructions](docs_src/site/project_overview/bfkr_news.md)
-for input requirements, outputs and the final-analysis command.
+The research task builds the Schedule 13D labels and preliminary BFKR analysis.
+The [research build guide](docs_src/site/project_overview/build.md) specifies
+the input requirements and commands for the additional model and exhibit tasks.
+A permitted handoff of the prepared data can replace the first three commands.
+This workspace currently has complete CRSP daily extracts through 2014.
+A full raw-data rebuild of the reported sample requires the remaining extracts
+and the supplemental TAQ acquisition.
 
 ## Project Structure
 
-- `src/`: project configuration and future research modules.
+- `src/`: collection, cleaning, model estimation, analysis and reporting.
 - `dodo.py`: PyDoit build tasks.
 - `_data/`: reproducible local data, excluded from Git.
-- `_output/`: generated tables, charts, and notebooks, excluded from Git.
+- `_output/`: generated research results, including committed inputs to the public build.
 - `data_manual/`: documentation and permitted manual inputs.
 - `reports/report.tex`: the single project report.
 - `docs_src/`: project documentation for the ChartBook site.
-- `chartbook.toml`: project metadata and future artifact registrations.
+- `chartbook.toml`: project metadata and artifact registrations.
 
 ## Assigned Work
 

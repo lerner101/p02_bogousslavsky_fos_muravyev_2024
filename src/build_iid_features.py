@@ -40,13 +40,15 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from iti_features import link_indicators  # noqa: E402
 
+from settings import DATA_DIR, END_DATE, START_DATE, WARMUP_START_DATE
+
 ROOT = Path(__file__).resolve().parents[1]
-WRDS = ROOT / "_data" / "wrds"
-PANEL = ROOT / "_data" / "derived" / "panel"
-BASE = ROOT / "_data" / "derived" / "iti_reduced"
+WRDS = DATA_DIR / "wrds"
+PANEL = DATA_DIR / "derived" / "panel"
+BASE = DATA_DIR / "derived" / "iti_reduced"
 RAW, FEAT = BASE / "raw", BASE / "features"
-YEARS = range(2004, 2020)
-SCORE_YEARS = range(2005, 2020)
+YEARS = range(WARMUP_START_DATE.year, END_DATE.year + 1)
+SCORE_YEARS = range(START_DATE.year, END_DATE.year + 1)
 WINDOW, MIN_PERIODS = 252, 200
 
 GROUPS = {
@@ -93,6 +95,7 @@ def crsp_year(year):
 
 
 def raw_year(year):
+    """Build a year of stock-day features from CRSP and Intraday Indicators."""
     c = crsp_year(year)
     cols = ["date", "sym_root", "sym_suffix", *IID.values(), *IID_EXTRA]
     iid = pd.read_parquet(WRDS / "intraday_indicators" / f"{year}.parquet", columns=cols)
@@ -144,6 +147,7 @@ def rolling_prev(values, permno, window=WINDOW):
 
 
 def standardize_year(year):
+    """Scale the selected year using each stock’s trailing feature history."""
     prev = RAW / f"year={year - 1}.parquet"
     parts = [pd.read_parquet(p) for p in (prev, RAW / f"year={year}.parquet") if p.exists()]
     d = pd.concat(parts, ignore_index=True).sort_values(["permno", "date"]).reset_index(drop=True)
@@ -165,6 +169,7 @@ def standardize_year(year):
 
 
 def main():
+    """Build raw and standardized features for the selected scoring years."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--years", nargs="+", type=int, default=list(SCORE_YEARS))
     args = ap.parse_args()

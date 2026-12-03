@@ -44,8 +44,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_iid_features import CORE, FEAT, FEATURES, SCORE_YEARS  # noqa: E402
 from train_iti import calendar_folds, classifier, metrics  # noqa: E402
 
+from settings import DATA_DIR, START_DATE, config
+
 ROOT = Path(__file__).resolve().parents[1]
-DERIVED = ROOT / "_data" / "derived"
+DERIVED = DATA_DIR / "derived"
 BASE = DERIVED / "iti_reduced"
 OUT = ROOT / "_output" / "iti_reduced"
 JOBS = 8
@@ -65,7 +67,7 @@ INSIDER = {"insider": ("in_trade_sample", "opp_trade"), "insider_buy": ("in_buy_
 def thirteen_d_labels():
     lab = pd.read_parquet(DERIVED / "13d" / "labels_daily.parquet",
                           columns=["filing", "permno", "date", "filing_date", "itrade", "patient"])
-    lab = lab[lab.filing_date.dt.year.between(2005, 2018) & lab.date.ge("2005-01-01")].copy()
+    lab = lab[lab.filing_date.dt.year.between(START_DATE.year, config("PAPER_13D_LAST_YEAR")) & lab.date.ge(START_DATE)].copy()
     lab["permno"] = lab.permno.astype("int64")
     return lab.reset_index(drop=True)
 
@@ -217,7 +219,7 @@ def calibrate():
     rows = []
     for y in SCORE_YEARS:
         s = pd.read_parquet(BASE / "scores" / f"year={y}.parquet")
-        d = pd.read_parquet(ROOT / "_data/derived/panel/daily.parquet",
+        d = pd.read_parquet(DATA_DIR / "derived/panel/daily.parquet",
                             columns=["permno", "date", "eligible", *POSTED.values()],
                             filters=[("date", ">=", pd.Timestamp(f"{y}-01-01")),
                                      ("date", "<=", pd.Timestamp(f"{y}-12-31"))])

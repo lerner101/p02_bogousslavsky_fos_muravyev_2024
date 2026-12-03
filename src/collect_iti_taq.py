@@ -19,29 +19,31 @@ from psycopg2 import sql
 
 from collect_wrds import connect
 
+from settings import DATA_DIR, END_DATE, THIRTEEN_D_DIR, WARMUP_START_DATE
+
 ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / "_data/wrds/iti_supplemental"
+DEST = DATA_DIR / "wrds/iti_supplemental"
 OUT = ROOT / "_output/ml_model"
 VERSION = 2
 
 
 def requested_days(pilot=False):
     """Training windows plus 400 calendar days of feature history; bounded scoring."""
-    labels = pd.read_parquet(ROOT / "_data/derived/13d/labels_daily.parquet")
+    labels = pd.read_parquet(THIRTEEN_D_DIR / "labels_daily.parquet")
     labels = labels[labels.filing_date.dt.year.between(2005, 2018)]
     events = labels.groupby(["permno", "filing"]).agg(start=("date", "min"), end=("date", "max")).reset_index()
     # Pick scoring stocks deterministically, favoring long available histories.
     bookends = []
     for year in (2004, 2019):
-        d = pd.read_parquet(ROOT / f"_data/wrds/crsp_daily/{year}.parquet", columns=["permno"])
+        d = pd.read_parquet(DATA_DIR / f"wrds/crsp_daily/{year}.parquet", columns=["permno"])
         counts = d.groupby("permno").size()
         bookends.append(set(counts[counts >= 200].index))
     candidates = bookends[0] & bookends[1]
     stocks = labels[labels.permno.isin(candidates)].groupby("permno").size().sort_values(
         ascending=False, kind="stable").head(10).index
     frames = []
-    for year in range(2004, 2020):
-        links = pd.read_parquet(ROOT / f"_data/wrds/crsp_taq_links/{year}.parquet")
+    for year in range(WARMUP_START_DATE.year, END_DATE.year + 1):
+        links = pd.read_parquet(DATA_DIR / f"wrds/crsp_taq_links/{year}.parquet")
         links = links[links.permno.isin(labels.permno.unique())].copy()
         links["date"] = pd.to_datetime(links.date)
         active = links.merge(events, on="permno")
@@ -171,8 +173,8 @@ def acquisition_report(request):
     target_counts = request.groupby("date").size()
     per_stock_second = measured.seconds.sum() / measured.requested.sum()
     # Cost scaling is illustrative: fixed daily overhead makes it nonlinear.
-    full_links = sum(pd.read_parquet(ROOT / f"_data/wrds/crsp_taq_links/{y}.parquet", columns=["permno"]).permno.notna().sum()
-                     for y in range(2004, 2020))
+    full_links = sum(pd.read_parquet(DATA_DIR / f"wrds/crsp_taq_links/{y}.parquet", columns=["permno"]).permno.notna().sum()
+                     for y in range(WARMUP_START_DATE.year, END_DATE.year + 1))
     lines = ["# Supplemental TAQ acquisition", "",
              f"Requested: {len(request):,} stock-days, {days:,} dates, {request.permno.nunique():,} stocks.",
              f"Saved: {len(measured):,} daily files, {measured.rows.sum():,} rows.", "",

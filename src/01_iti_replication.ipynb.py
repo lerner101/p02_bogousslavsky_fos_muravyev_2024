@@ -29,17 +29,21 @@
 # | Figure 4 | `doit figure4 figure4_diagnose` | `_output/replication/figure4*` |
 
 # %%
+"""Tour the rebuilt Schedule 13D labels and the ITI replication exhibits."""
+
 from pathlib import Path
 
 import pandas as pd
 from IPython.display import Image, Markdown, display
 
 import paper_values as pv
+from settings import THIRTEEN_D_DIR
+
 from validate_13d_labels import PAPER, label_stats
 
 ROOT = Path("..")
 REP = ROOT / "_output" / "replication"
-D13 = ROOT / "_data" / "derived" / "13d"
+D13 = THIRTEEN_D_DIR
 pd.set_option("display.float_format", "{:,.4f}".format)
 
 # %% [markdown]
