@@ -146,7 +146,7 @@ def if_relative_make_abs(path):
     WindowsPath('C:/Users/jdoe/GitRepositories/cookiecutter_chartbook/_output')
     ```
     """
-    path = Path(path)
+    path = Path(path).expanduser()
     if path.is_absolute():
         abs_path = path.resolve()
     else:

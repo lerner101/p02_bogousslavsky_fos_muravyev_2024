@@ -8,11 +8,18 @@ import argparse
 import importlib.util
 import json
 
-from settings import BASE_DIR, DATA_DIR, END_DATE, START_DATE, WARMUP_START_DATE
+
+def _settings():
+    """Import settings lazily so main() can report a missing python-decouple first."""
+    import settings
+
+    return settings
 
 
 def required_extracts(component):
     """List the WRDS extracts required for the selected build component."""
+    s = _settings()
+    START_DATE, END_DATE, WARMUP_START_DATE = s.START_DATE, s.END_DATE, s.WARMUP_START_DATE
     common = ["crsp_names", "crsp_market", "crsp_compustat_links", "compustat_earnings"]
     thirteen = ["crsp_names", "crsp_market", "sec_cusip_links"]
     thirteen += [f"crsp_daily/{y}" for y in range(WARMUP_START_DATE.year, END_DATE.year + 1)]
@@ -74,9 +81,11 @@ def check_iti(data_dir, years):
     return errors
 
 
-def check_inputs(root=BASE_DIR, component="research"):
+def check_inputs(root=None, component="research"):
     """Check the configured data directory, or the default layout of a test checkout."""
-    data_dir = DATA_DIR if root == BASE_DIR else root / "_data"
+    s = _settings()
+    END_DATE, WARMUP_START_DATE = s.END_DATE, s.WARMUP_START_DATE
+    data_dir = s.DATA_DIR if root is None or root == s.BASE_DIR else root / "_data"
     errors = [err for name in required_extracts(component)
               if (err := check_extract(data_dir / "wrds" / name))]
     if component != "wrds":

@@ -413,8 +413,9 @@ def task_replication_notebook():
         ],
         "file_dep": [py, *[REPLICATION / f for f in ["table10.csv", "table11.csv", "table5.csv"]],
                      THIRTEEN_D / "labels_daily.parquet"],
+        # No clean: the committed notebook and HTML back the public site and
+        # cannot be rebuilt without licensed data.
         "targets": [published_nb, Path("_output/01_iti_replication.html")],
-        "clean": True,
     }
 
 

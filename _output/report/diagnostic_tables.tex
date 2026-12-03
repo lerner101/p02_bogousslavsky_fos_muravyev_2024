@@ -1,0 +1,175 @@
+\begin{table}[H]
+\centering\small
+\caption{The holdout extraction audit agrees most closely on trade days for open-market transactions. The reference transcription was independent of the extractor and awaits human verification.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrrrr}
+\toprule
+Level & Matched & True & Extracted & Recall & Precision \\
+\midrule
+rows, all & 102 & 121 & 102 & 84.3\% & 100.0\% \\
+rows, open-market non-derivative & 102 & 104 & 102 & 98.1\% & 100.0\% \\
+rows, open-market, inside window & 102 & 104 & 102 & 98.1\% & 100.0\% \\
+trade days, all & 78 & 87 & 78 & 89.7\% & 100.0\% \\
+trade days, open-market & 78 & 78 & 78 & 100.0\% & 100.0\% \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]
+\centering\small
+\caption{Calendar-fold evaluation measures performance on unseen filing windows. The author-window subset has higher pooled discrimination than the primary sample.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrrrr}
+\toprule
+sample & fold & rows & roc auc & log loss & mae \\
+\midrule
+primary & 0 & 13,334 & 0.62681 & 0.65045 & 0.45057 \\
+author\_window\_subset & 0 & 4,963 & 0.64745 & 0.64485 & 0.4383 \\
+primary & 1 & 11,924 & 0.60165 & 0.64817 & 0.45182 \\
+author\_window\_subset & 1 & 4,393 & 0.64238 & 0.61593 & 0.43468 \\
+primary & 2 & 13,759 & 0.65772 & 0.61925 & 0.43627 \\
+author\_window\_subset & 2 & 7,518 & 0.69461 & 0.59858 & 0.4222 \\
+primary & 3 & 13,270 & 0.64945 & 0.61689 & 0.43502 \\
+author\_window\_subset & 3 & 7,958 & 0.63858 & 0.62722 & 0.43109 \\
+primary & 4 & 13,465 & 0.63483 & 0.62506 & 0.43918 \\
+author\_window\_subset & 4 & 7,015 & 0.6291 & 0.62962 & 0.43787 \\
+primary & pooled & 65,752 & 0.63501 & 0.63154 & 0.44233 \\
+author\_window\_subset & pooled & 31,847 & 0.64811 & 0.62218 & 0.4321 \\
+primary\_on\_author\_subset & pooled & 31,847 & 0.65644 & 0.62047 & 0.43622 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]
+\centering\small
+\caption{The volume features are the strongest standalone group by ROC AUC.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrr}
+\toprule
+group & roc auc & log loss & features \\
+\midrule
+return & 0.57893 & 0.64751 & 6 \\
+liquidity & 0.61103 & 0.64046 & 10 \\
+volatility & 0.56758 & 0.64978 & 11 \\
+volume & 0.61769 & 0.64181 & 14 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]
+\centering\small
+\caption{The dollar-volume proxy has a much larger extreme tail than share turnover, and both definitions flag quantities that merit a filing-level check.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrrrrr}
+\toprule
+measure & trade days & above one & mean & median & p99 & max \\
+\midrule
+13Dturn & 24,911 & 3 & 0.0064122 & $8.278\times10^{-4}$ & 0.025753 & 45.891 \\
+13Dturn\_dollar\_proxy & 24,911 & 9 & 401.52 & $8.094\times10^{-4}$ & 0.025657 & 5,395,206 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]
+\centering\small
+\caption{Turnover-based estimates are sensitive to unusually large reported trades. The same six specifications are compared after winsorizing or dropping turnover above one.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+column & variable & coef & t & specification \\
+\midrule
+4 & ITI & 0.046121 & 1.6278 & raw share turnover (primary) \\
+4 & Obs. & 24,911 & -- & raw share turnover (primary) \\
+4 & Adj. R2 (within) & $8.020\times10^{-5}$ & -- & raw share turnover (primary) \\
+5 & Obs. & 24,911 & -- & raw share turnover (primary) \\
+5 & Adj. R2 (within) & $-2.703\times10^{-4}$ & -- & raw share turnover (primary) \\
+6 & ITI & 0.04099 & 1.246 & raw share turnover (primary) \\
+6 & Obs. & 24,911 & -- & raw share turnover (primary) \\
+6 & Adj. R2 (within) & $-2.373\times10^{-4}$ & -- & raw share turnover (primary) \\
+4 & ITI & 0.017705 & 18.496 & share turnover winsorized 0.05\%/99.95\% \\
+4 & Obs. & 24,911 & -- & share turnover winsorized 0.05\%/99.95\% \\
+4 & Adj. R2 (within) & 0.084302 & -- & share turnover winsorized 0.05\%/99.95\% \\
+5 & Obs. & 24,911 & -- & share turnover winsorized 0.05\%/99.95\% \\
+5 & Adj. R2 (within) & 0.18362 & -- & share turnover winsorized 0.05\%/99.95\% \\
+6 & ITI & 0.0082412 & 10.345 & share turnover winsorized 0.05\%/99.95\% \\
+6 & Obs. & 24,911 & -- & share turnover winsorized 0.05\%/99.95\% \\
+6 & Adj. R2 (within) & 0.19785 & -- & share turnover winsorized 0.05\%/99.95\% \\
+4 & ITI & 0.017795 & 17.968 & share turnover at most 100\% \\
+4 & Obs. & 24,908 & -- & share turnover at most 100\% \\
+4 & Adj. R2 (within) & 0.078295 & -- & share turnover at most 100\% \\
+5 & Obs. & 24,908 & -- & share turnover at most 100\% \\
+5 & Adj. R2 (within) & 0.17467 & -- & share turnover at most 100\% \\
+6 & ITI & 0.0080896 & 9.9358 & share turnover at most 100\% \\
+6 & Obs. & 24,908 & -- & share turnover at most 100\% \\
+6 & Adj. R2 (within) & 0.18727 & -- & share turnover at most 100\% \\
+4 & ITI & 0.052856 & 1.8385 & legacy dollar turnover proxy \\
+4 & Obs. & 24,911 & -- & legacy dollar turnover proxy \\
+4 & Adj. R2 (within) & $1.184\times10^{-4}$ & -- & legacy dollar turnover proxy \\
+5 & Obs. & 24,911 & -- & legacy dollar turnover proxy \\
+5 & Adj. R2 (within) & $-2.401\times10^{-4}$ & -- & legacy dollar turnover proxy \\
+6 & ITI & 0.045478 & 1.3709 & legacy dollar turnover proxy \\
+6 & Obs. & 24,911 & -- & legacy dollar turnover proxy \\
+6 & Adj. R2 (within) & $-1.898\times10^{-4}$ & -- & legacy dollar turnover proxy \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]
+\centering\small
+\caption{Monthly four-factor alphas, in percent, across all deciles. The ITI(13D) and ITI(impatient) spreads are more pronounced than the insider and short-interest spreads.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrrrr}
+\toprule
+portfolio & ITI(13D) & ITI(impatient) & ITI(insider) & ITI(patient) & ITI(short) \\
+\midrule
+Low & -0.062762 & -0.089612 & -0.02216 & $-9.651\times10^{-4}$ & 0.010215 \\
+2 & -0.085581 & -0.056457 & -0.0042968 & -0.073866 & 0.041889 \\
+3 & -0.046558 & -0.072667 & -0.021231 & -0.015574 & 0.055584 \\
+4 & -0.044473 & -0.024994 & 0.0087626 & -0.047573 & -0.015521 \\
+5 & -0.047888 & 0.013384 & 0.054716 & -0.021999 & 0.050292 \\
+6 & 0.0072848 & 0.038839 & 0.057669 & -0.016972 & 0.019922 \\
+7 & 0.018795 & 0.035475 & 0.015163 & 0.043697 & -0.031258 \\
+8 & 0.058615 & 0.030952 & 0.039898 & 0.031392 & -0.0041856 \\
+9 & 0.093036 & 0.0090321 & 0.02811 & 0.0015708 & $-8.673\times10^{-4}$ \\
+High & 0.10696 & 0.11347 & -0.030207 & 0.097721 & -0.0060129 \\
+H-L & 0.16972 & 0.20308 & -0.0080472 & 0.098686 & -0.016228 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]
+\centering\small
+\caption{The day-zero earnings coefficient changes little as the event-time sequence and controls are refined.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+step & day0 coef & day minus1 coef & day1 coef & nobs \\
+\midrule
+previous build: all CRSP days, no screens, zero-filled edges & 0.12249 & 0.029075 & 0.060588 & 9,569,557 \\
++ posted-ITI row sequence, drop edge rows & 0.12278 & 0.029119 & 0.060588 & 9,477,010 \\
++ drop sparse stocks & 0.12278 & 0.02912 & 0.060587 & 9,476,747 \\
++ require seven controls (final) & 0.12329 & 0.029383 & 0.061051 & 9,231,755 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]
+\centering\small
+\caption{Large earnings surprises have a stronger day-zero ITI response than small surprises in each subperiod.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrrr}
+\toprule
+period & group & day0 coef & day0 se & n events \\
+\midrule
+2005-2009 & all & 0.10937 & 0.0019616 & 55,598 \\
+2005-2009 & large & 0.16172 & 0.0032481 & 14,597 \\
+2005-2009 & small & 0.078466 & 0.0022549 & 13,639 \\
+2010-2014 & all & 0.11796 & 0.0022748 & 48,176 \\
+2010-2014 & large & 0.16712 & 0.0035989 & 11,145 \\
+2010-2014 & small & 0.08642 & 0.0025083 & 12,286 \\
+2015-2019 & all & 0.14737 & 0.002455 & 42,786 \\
+2015-2019 & large & 0.22419 & 0.003414 & 11,745 \\
+2015-2019 & small & 0.095821 & 0.003016 & 9,761 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]
+\centering\small
+\caption{Reduced-feature impatient and short-sale scores correlate more strongly with the posted measures than the reduced-feature insider score.}
+\resizebox{\textwidth}{!}{\begin{tabular}{lrrrrr}
+\toprule
+measure & rows & ours mean & posted mean & yearly corr & daily cross section corr \\
+\midrule
+13D & 8,932,934 & 0.32383 & 0.29077 & 0.49456 & 0.48555 \\
+impatient & 8,932,934 & 0.38272 & 0.42054 & 0.65241 & 0.64593 \\
+insider & 8,692,695 & 0.44359 & 0.46848 & 0.24572 & 0.22332 \\
+patient & 8,932,934 & 0.29651 & 0.21916 & 0.38701 & 0.37961 \\
+short & 8,766,325 & 0.43776 & 0.409 & 0.66612 & 0.65148 \\
+\bottomrule
+\end{tabular}}
+\end{table}

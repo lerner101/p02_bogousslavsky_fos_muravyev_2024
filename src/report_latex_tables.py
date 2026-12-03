@@ -26,6 +26,7 @@ REPORT = OUTPUT / "report"
 
 
 def tex_name(s):
+    s = s.replace("&", r"\&").replace("#", r"\#")
     return s.replace("%", r"\%").replace("*", r"$\times$").replace("_", r"\_")
 
 
@@ -57,12 +58,40 @@ def regression_table(csv, paper, path, decimals=4, spec=None):
     path.write_text("\n".join(lines) + "\n")
 
 
+def fmt_num(x):
+    """Format a number for a table cell without scientific notation leaking as plain text.
+
+    Whole numbers print as integers with thousands separators, small magnitudes
+    as LaTeX powers of ten, and everything else with five significant digits.
+    """
+    if pd.isna(x):
+        return "--"
+    x = float(x)
+    if x.is_integer() and abs(x) >= 1000:
+        return f"{int(x):,}"
+    if x != 0 and (abs(x) < 1e-3 or abs(x) >= 1e7):
+        mantissa, exponent = f"{x:.3e}".split("e")
+        return rf"${mantissa}\times10^{{{int(exponent)}}}$"
+    text = f"{x:,.5g}" if abs(x) < 1e5 else f"{x:,.0f}"
+    return text
+
+
+def latex_frame(frame):
+    """Render a frame to tabular code: labels escaped, numeric cells via fmt_num."""
+    frame = frame.copy()
+    numeric = frame.select_dtypes("number").columns
+    for column in numeric:
+        frame[column] = frame[column].map(fmt_num)
+    other = [c for c in frame.columns if c not in numeric]
+    for column in other:
+        frame[column] = frame[column].map(lambda v: "--" if pd.isna(v) else tex_name(str(v)))
+    frame.columns = [tex_name(str(c)) for c in frame.columns]
+    return frame.to_latex(index=False, escape=False, column_format="l" + "r" * (frame.shape[1] - 1))
+
+
 def dataframe_table(frame, path):
     """Write a TeX table with escaped labels and readable numeric precision."""
-    path.write_text(
-        frame.to_latex(index=False, escape=True, na_rep="--", float_format="{:.5g}".format),
-        encoding="utf-8",
-    )
+    path.write_text(latex_frame(frame), encoding="utf-8")
 
 
 def initial_replication_tables():
@@ -78,11 +107,11 @@ def initial_replication_tables():
         comparison = estimates.merge(paper[["column", "variable", "paper_coef", "paper_t"]],
                                      on=["column", "variable"], how="left", validate="one_to_one")
         comparison["Project"] = [
-            f"{estimate:.4g} ({t:.2f})" if pd.notna(t) else f"{estimate:.5g}"
+            f"{fmt_num(estimate)} ({t:.2f})" if pd.notna(t) else fmt_num(estimate)
             for estimate, t in zip(comparison.coef, comparison.t)
         ]
         comparison["Paper"] = [
-            f"{estimate:.4g} ({t:.2f})" if pd.notna(t) else f"{estimate:.5g}"
+            f"{fmt_num(estimate)} ({t:.2f})" if pd.notna(t) else fmt_num(estimate)
             for estimate, t in zip(comparison.paper_coef, comparison.paper_t)
         ]
         comparison["Estimate"] = [
@@ -163,7 +192,7 @@ def diagnostic_tables():
         frame.columns = frame.columns.str.replace("_", " ")
         lines.extend([r"\begin{table}[H]", r"\centering\small", rf"\caption{{{caption}}}",
                       r"\resizebox{\textwidth}{!}{" +
-                      frame.to_latex(index=False, escape=True, na_rep="--", float_format="{:.5g}".format).strip() +
+                      latex_frame(frame).strip() +
                       "}", r"\end{table}"])
     (REPORT / "diagnostic_tables.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
