@@ -15,7 +15,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paper_values as pv  # noqa: E402
-from settings import END_DATE, START_DATE, config  # noqa: E402
+from settings import END_DATE, START_DATE, UPDATE_END_DATE, UPDATE_START_DATE, config  # noqa: E402
+from replicate_table9 import END as TABLE9_END, START as TABLE9_START  # noqa: E402
 from build_iid_features import FEATURES as REDUCED_FEATURES  # noqa: E402
 from iti_features import FEATURES  # noqa: E402
 
@@ -23,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "_output"
 REPL = OUTPUT / "replication"
 REPORT = OUTPUT / "report"
+UPDATE = OUTPUT / "update"
 
 
 def tex_name(s):
@@ -220,6 +222,53 @@ def table11(path):
     path.write_text("\n".join(lines) + "\n")
 
 
+def table11_update(path):
+    """High-minus-low spread and alpha: paper, our 2005-2019 replication and the 2020-2024 update."""
+    c = pd.read_csv(UPDATE / "table11_comparison.csv")
+    periods = [("paper", "Paper"), ("replication", "Ours"), ("update", "Update")]
+
+    def cell(row, period, kind):
+        return f"{row[f'{period}_{kind}'] * 100:.2f} ({row[f'{period}_{kind}_t']:.1f})"
+
+    lines = [r"\begin{tabular}{lrrrrrr}", r"\toprule",
+             r" & \multicolumn{3}{c}{H$-$L raw return} & \multicolumn{3}{c}{H$-$L FF4 alpha} \\",
+             r"\cmidrule(lr){2-4}\cmidrule(lr){5-7}",
+             r"Sort variable & " + " & ".join(
+                 f"{label} ({years})" for _ in range(2) for label, years in
+                 [("Paper", "1993--2019"), ("Ours", f"{START_DATE.year}--{config('PAPER_END_DATE').year}"),
+                  ("Update", f"{UPDATE_START_DATE.year}--{UPDATE_END_DATE.year}")]) + r" \\",
+             r"\midrule"]
+    for _, row in c.iterrows():
+        lines.append(row.measure + " & " + " & ".join(
+            [cell(row, period, "raw") for period, _ in periods] +
+            [cell(row, period, "alpha") for period, _ in periods]) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    path.write_text("\n".join(lines) + "\n")
+
+
+def update_macros():
+    """Numbers quoted in the report's Updated Results section."""
+    c = pd.read_csv(UPDATE / "table11_comparison.csv").set_index("measure")
+    years = pd.read_csv(UPDATE / "hl_by_year.csv")
+    summary = json.loads((UPDATE / "summary.json").read_text())
+    y13 = years[years.measure == "ITI(13D)"].set_index("year")
+    best = y13.alpha.idxmax()
+    return {
+        "UpdateYears": f"{UPDATE_START_DATE.year}--{UPDATE_END_DATE.year}",
+        "UpdateLastWeek": summary["last_formation_week"],
+        "UpdateWeeks": summary["weeks"], "UpdateStockWeeks": f"{summary['stock_weeks']:,}",
+        "UpdateAlpha": f"{c.loc['ITI(13D)', 'update_alpha'] * 100:.2f}",
+        "UpdateAlphaT": f"{c.loc['ITI(13D)', 'update_alpha_t']:.1f}",
+        "UpdateImpAlpha": f"{c.loc['ITI(impatient)', 'update_alpha'] * 100:.2f}",
+        "UpdateImpAlphaT": f"{c.loc['ITI(impatient)', 'update_alpha_t']:.1f}",
+        "UpdateInsAlpha": f"{c.loc['ITI(insider)', 'update_alpha'] * 100:.2f}",
+        "UpdateInsAlphaT": f"{c.loc['ITI(insider)', 'update_alpha_t']:.1f}",
+        "UpdatePositiveYears": int((y13.alpha > 0).sum()), "UpdateYearCount": len(y13),
+        "UpdateBestYear": int(best), "UpdateBestAlpha": f"{y13.loc[best, 'alpha'] * 100:.2f}",
+        "UpdateBestAlphaT": f"{y13.loc[best, 'alpha_t']:.1f}",
+    }
+
+
 def stats(path):
     """Generate the numerical values cited in the report text and captions."""
     card = json.loads((REPORT / "scorecard.json").read_text())
@@ -307,6 +356,11 @@ def stats(path):
         "ReducedBuyAUC": f"{red['insider_buy']['oof']['roc_auc']:.3f}",
         "ReducedCorrImp": f"{cal.loc['impatient', 'yearly_corr']:.2f}",
         "ReducedCorrIns": f"{cal.loc['insider', 'yearly_corr']:.2f}",
+        "InsiderYears": "--".join(d[:4] for d in ins["period"]),
+        "NineYears": f"{TABLE9_START[:4]}--{TABLE9_END[:4]}",
+        "PinYears": f"{START_DATE.year}--{pv.PIN_ANNUAL_LAST_YEAR + 1}",
+        "PaperPinYears": "--".join(map(str, pv.PAPER_PIN_SAMPLE)),
+        **update_macros(),
     }
     path.write_text("".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in macros.items()))
 
@@ -321,6 +375,7 @@ def main():
     regression_table(REPL / "table10b.csv", pv.TABLE10B, REPORT / "table10b.tex")
     regression_table(REPL / "table9.csv", pv.TABLE9, REPORT / "table9.tex", decimals=3, spec="primary")
     table11(REPORT / "table11.tex")
+    table11_update(REPORT / "table11_update.tex")
     stats(REPORT / "stats.tex")
     print("Wrote report tables to", REPORT)
 

@@ -7,7 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from settings import DATA_DIR, END_DATE, START_DATE, THIRTEEN_D_DIR, WARMUP_START_DATE
+from settings import (DATA_DIR, END_DATE, START_DATE, THIRTEEN_D_DIR, UPDATE_END_DATE,
+                      UPDATE_WARMUP_START_DATE, WARMUP_START_DATE)
 
 DOIT_CONFIG = {
     "backend": "sqlite3",
@@ -282,6 +283,51 @@ def task_replication():
     }
 
 
+# Post-publication update (2020-2024). Not default tasks: needs CRSP daily for
+# the update years in DATA_DIR and the public archives from fetch_public.
+UPDATE_YEARS = range(UPDATE_WARMUP_START_DATE.year, UPDATE_END_DATE.year + 1)
+UPDATE_PANEL = DATA_DIR / "derived/panel_update"
+UPDATE_ITI = DATA_DIR / "public/iti_extended_update"
+UPDATE_FF4 = DATA_DIR / "public/ff4_daily_update.parquet"
+UPDATE_OUT = Path("_output/update")
+UPDATE_OUTPUTS = [UPDATE_OUT / f for f in ["table11.csv", "table11_comparison.csv", "hl_by_year.csv",
+                                           "hl_by_year.png", "summary.json"]]
+
+
+def task_update_public():
+    """Prepare the authors' extended ITI vintage and factors through the update end date."""
+    return {
+        "actions": [python_action("src/prepare_public_data.py", "--update", "--force")],
+        "file_dep": ["src/prepare_public_data.py", *SETTINGS_DEPS,
+                     DATA_DIR / "public/ITIs_extended_1993_2024.zip",
+                     DATA_DIR / "public/F-F_Research_Data_Factors_daily_CSV.zip",
+                     DATA_DIR / "public/F-F_Momentum_Factor_daily_CSV.zip"],
+        "targets": [UPDATE_ITI / "manifest.json", UPDATE_FF4],
+    }
+
+
+def task_update_panel():
+    """Build the 2019-2024 daily and weekly panels from CRSP and the extended ITI vintage."""
+    return {
+        "actions": [python_action("src/build_panel.py", "--update")],
+        "file_dep": ["src/build_panel.py", "src/paper_values.py", *SETTINGS_DEPS,
+                     *[WRDS / "crsp_daily" / f"{y}.parquet" for y in UPDATE_YEARS],
+                     WRDS / "crsp_names.parquet", WRDS / "crsp_delistings.parquet",
+                     UPDATE_ITI / "manifest.json", UPDATE_FF4],
+        "targets": [UPDATE_PANEL / "daily.parquet", UPDATE_PANEL / "weekly.parquet"],
+    }
+
+
+def task_update():
+    """Rerun Table 11 on 2020-2024 and compare it with the paper and the replication."""
+    return {
+        "actions": [python_action("src/update_exhibits.py")],
+        "file_dep": ["src/update_exhibits.py", "src/replicate_exhibits.py", "src/regress.py",
+                     "src/paper_values.py", *SETTINGS_DEPS, UPDATE_PANEL / "weekly.parquet", UPDATE_FF4],
+        "targets": UPDATE_OUTPUTS,
+    }
+
+
 # Insider and short-sale training samples, reduced-feature ITIs, Table 9.
 DERIVED = DATA_DIR / "derived"
 REDUCED = DERIVED / "iti_reduced"
@@ -412,7 +458,7 @@ def task_replication_notebook():
             publish_notebook,
         ],
         "file_dep": [py, *[REPLICATION / f for f in ["table10.csv", "table11.csv", "table5.csv"]],
-                     THIRTEEN_D / "labels_daily.parquet"],
+                     THIRTEEN_D / "labels_daily.parquet", *UPDATE_OUTPUTS],
         # No clean: the committed notebook and HTML back the public site and
         # cannot be rebuilt without licensed data.
         "targets": [published_nb, Path("_output/01_iti_replication.html")],
@@ -436,17 +482,19 @@ REPORT_FIGURES = [Path("_output") / f for f in [
     "replication/figure4c.png", "13d_filing_car.png", "replication/figure4.png",
     "figure_04c_preview.png", "ml_model/score_agreement.png", "ml_model/score_distributions.png",
     "ml_model/annual_comparison.png", "ml_model/model_performance.png",
-    "ml_model/heldout_diagnostics.png", "ml_model/earnings_comparison.png"]]
+    "ml_model/heldout_diagnostics.png", "ml_model/earnings_comparison.png", "update/hl_by_year.png"]]
 REPORT_TABULAR_INPUTS = [REPLICATION / filename for filename in [
     "table1_comparison.csv", "table2.csv", "table3.csv", "table4.csv", "tables_comparison.csv",
     "table3_model_performance.csv", "table2_turnover_diagnostics.csv", "table2_turnover_sensitivity.csv",
     "figure4_diagnosis.csv",
     "figure4_subperiods.csv"]]
 REPORT_TABULAR_INPUTS.append(Path("data_manual/13d_audit/holdout_eval_frozen.md"))
+REPORT_TABULAR_INPUTS += [Path("_output/update") / f for f in ["table11_comparison.csv", "hl_by_year.csv",
+                                                               "summary.json"]]
 REPORT_TABLES = [REPORT_DIR / name for name in [
     "table1.tex", "table2.tex", "table3.tex", "table4.tex", "table5.tex",
     "table9.tex", "table10.tex", "table10b.tex", "table11.tex",
-    "diagnostic_tables.tex", "stats.tex"]]
+    "table11_update.tex", "diagnostic_tables.tex", "stats.tex"]]
 
 
 def committed_outputs_unchanged(paths):
@@ -497,6 +545,7 @@ def task_report_tables():
     return {
         "actions": [python_action("src/report_latex_tables.py")],
         "file_dep": ["src/report_latex_tables.py", "src/paper_values.py", "src/settings.py",
+                     "src/replicate_table9.py",
                      "src/iti_features.py", "src/build_iid_features.py",
                      REPORT_DIR / "scorecard.csv", REPORT_DIR / "scorecard.json", REPORT_DIR / "validation_summary.json"],
         "uptodate": [committed_outputs_unchanged([*REPLICATION_CSVS, *REPORT_TABULAR_INPUTS,

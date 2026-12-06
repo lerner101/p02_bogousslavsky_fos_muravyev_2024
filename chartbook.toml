@@ -147,6 +147,22 @@ pull_method = "src/score_iti.py then src/compare_iti.py"
 path = "_output/ml_model/agreement_by_year.csv"
 docs = "Reconstructed training windows are excluded so the comparison is out of sample for our model."
 
+[dataframes.update_table11]
+name = "Update: Table 11, 2020-2024"
+description = "Table 11 rerun after publication: high-minus-low decile spreads and FF4 alphas for 2020-2024, next to the paper and our 2005-2019 replication."
+sources = ["CRSP daily stock file", "Fama-French daily factors", "Authors' posted ITI (extended vintage, 1993-2024)"]
+pull_method = "doit update_public update_panel update (src/build_panel.py --update, src/update_exhibits.py)"
+path = "_output/update/table11_comparison.csv"
+docs = "Same decile-sort code as the replication (replicate_exhibits.table11) on the 2019-2024 update panel. Returns and alphas are monthly decimals; t-statistics are Newey-West with 8 lags. The last formation week is the last one whose holding month ends inside the data."
+
+[dataframes.update_hl_by_year]
+name = "Update: ITI long-short alpha by year, 2020-2024"
+description = "High-minus-low raw spread and FF4 alpha for each ITI measure, by formation year."
+sources = ["CRSP daily stock file", "Fama-French daily factors", "Authors' posted ITI (extended vintage, 1993-2024)"]
+pull_method = "doit update (src/update_exhibits.py)"
+path = "_output/update/hl_by_year.csv"
+docs = "One row per measure and year, with the number of formation weeks and Newey-West t-statistics."
+
 # -------------------------------------------------------------------- charts
 
 [charts.scorecard]
@@ -197,3 +213,10 @@ description = "ITI jumps after M&A announcements and decays over ten days."
 dataframe = "figureIA5"
 path = "_output/replication/figureIA5.png"
 docs = "Built by src/replicate_exhibits.py. Error bars are 95% intervals; dashed line is the paper's curve read off the figure."
+
+[charts.update_hl_by_year]
+name = "Update: ITI long-short alpha by year, 2020-2024"
+description = "Out of sample the spreads keep the paper's sign for ITI(13D) and ITI(impatient) but are erratic and mostly insignificant; ITI(insider) turns negative."
+dataframe = "update_hl_by_year"
+path = "_output/update/hl_by_year.png"
+docs = "Built by src/update_exhibits.py. Bars are the yearly high-minus-low four-factor alpha; the dashed line is the paper's full-sample alpha and the dotted line our 2005-2019 replication."

@@ -154,6 +154,25 @@ This workspace currently has complete CRSP daily extracts through 2014.
 A full raw-data rebuild of the reported sample requires the remaining extracts
 and the supplemental TAQ acquisition.
 
+### Post-publication update (2020–2024)
+
+The update reruns Table 11 on the authors' extended ITI release, which runs
+through December 2024. Its window is set by `UPDATE_START_DATE` and
+`UPDATE_END_DATE` in `src/settings.py`. It needs CRSP daily extracts for
+2019–2024 in `DATA_DIR/wrds/crsp_daily/` and the public archives from
+`fetch_public`:
+
+```bash
+python src/collect_wrds.py core --start-year 2019 --end-year 2024
+python -m doit fetch_public
+python -m doit update_public update_panel update
+```
+
+Results are written to `_output/update/` and committed. The report and site
+read them from there, so the clean-clone build does not need the data. Tables 5
+and 10 and Figure 4 are not updated yet: they also need the Intraday Indicators
+and CRSP–TAQ links for the update years.
+
 ## Project Structure
 
 - `src/`: collection, cleaning, model estimation, analysis and reporting.

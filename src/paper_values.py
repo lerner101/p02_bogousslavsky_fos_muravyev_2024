@@ -54,6 +54,11 @@ TABLE4_B = {1: {"ITI": (0.509, 5.445)}, 3: {"ITI": (0.507, 5.284)}}
 TABLE4_OBS = 2_388
 TABLE4_TURN_GAP = 0.00002  # max |turnover difference| for a matched pair
 
+# Brown-Hillegeist annual PIN in the authors' replication ZIP ends in 2010; it is used
+# for the following year (yearpin + 1), and the paper's column 6 sample is 1993-2010.
+PIN_ANNUAL_LAST_YEAR = 2010
+PAPER_PIN_SAMPLE = (1993, 2010)
+
 # Table 10 Panel (a): coefficient, t-stat. Column 6 adds the Brown-Hillegeist PIN.
 TABLE10 = {
     1: {"ITI(13D)": (0.0126, 6.82)},

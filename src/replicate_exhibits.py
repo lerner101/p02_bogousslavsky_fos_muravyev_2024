@@ -127,11 +127,17 @@ def table10b(base, controls):
     return out
 
 
-def table11():
-    """Form prior-week ITI portfolios and compute returns and factor alphas."""
-    w = pd.read_parquet(PANEL / "weekly.parquet", columns=["permno", "week", "date", "fwd_ret", *ITI_NAMES])
-    w = w[(w.date >= SAMPLE_START) & (w.date <= SAMPLE_END)].dropna(subset=["fwd_ret"])
-    ff = pd.read_parquet(DATA_DIR / "public" / "ff4_daily_2004_2019.parquet")
+def table11(panel=PANEL, ff_file=DATA_DIR / "public" / "ff4_daily_2004_2019.parquet",
+            start=SAMPLE_START, end=SAMPLE_END, out_csv=OUT / "table11.csv"):
+    """Form prior-week ITI portfolios and compute returns and factor alphas.
+
+    Returns the exhibit rows and the weekly high-minus-low spreads with their
+    matching factor returns, so the update can follow the spread through time.
+    Weeks whose 21-day holding period runs past the last factor date are dropped,
+    because their returns would be truncated.
+    """
+    w = pd.read_parquet(panel / "weekly.parquet", columns=["permno", "week", "date", "fwd_ret", *ITI_NAMES])
+    ff = pd.read_parquet(ff_file)
     ff["date"] = pd.to_datetime(ff.date)
     # Factor returns over the same skip-a-day, 21-trading-day window on the market calendar.
     cal = ff.set_index("date")
@@ -143,8 +149,12 @@ def table11():
         b = lc[k].shift(-(1 + 21))
         fwd[k] = np.expm1(b - a)
     fwd = pd.DataFrame(fwd)
+    last_full = fwd.mkt_rf.last_valid_index()
+    w = w[(w.date >= start) & (w.date <= min(pd.Timestamp(end), last_full))].dropna(subset=["fwd_ret"])
+    if last_full < pd.Timestamp(end):  # keep whole formation weeks only
+        w = w[w.week <= last_full]
     week_end = w.groupby("week").date.max()
-    rows, alphas = [], []
+    rows, spreads = [], {}
     for name in ITI_NAMES:
         x = w.dropna(subset=[name]).copy()
         x["decile"] = x.groupby("week")[name].transform(
@@ -153,17 +163,20 @@ def table11():
         p["H-L"] = p[10] - p[1]
         f = fwd.reindex(week_end.reindex(p.index).to_numpy())
         f.index = p.index
+        spreads[name] = p["H-L"]
         for col in p.columns:
             mean, t = newey_west_mean(p[col], 8)
             excess = p[col] - (0 if col == "H-L" else f.rf)
             a, ta = newey_west_mean(excess, 8, f[["mkt_rf", "smb", "hml", "mom"]])
             rows.append({"measure": name, "portfolio": col, "raw": mean, "raw_t": t,
                          "alpha": a, "alpha_t": ta})
-        alphas.append(len(p))
     out = pd.DataFrame(rows)
     out["portfolio"] = out.portfolio.astype(str).replace({"1": "Low", "10": "High"})
-    out.to_csv(OUT / "table11.csv", index=False)
-    return out
+    out_csv.parent.mkdir(parents=True, exist_ok=True)
+    out.to_csv(out_csv, index=False)
+    factors = fwd.reindex(week_end.to_numpy())
+    factors.index = week_end.index
+    return out, pd.DataFrame(spreads), factors
 
 
 def table5():
