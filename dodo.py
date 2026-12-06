@@ -1,49 +1,49 @@
-"""Build implemented research outputs from local data; acquisition is explicit.
-
-Plain doit runs preflight, tests, 13D validation, the BFKR preview and an output
-summary. This is not yet an implementation of all thirteen screenshot targets.
-"""
+"""Build the public submission from a clean clone and expose licensed research tasks."""
 
 import sys
+from shutil import move
 import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from settings import config
+from settings import DATA_DIR, END_DATE, START_DATE, THIRTEEN_D_DIR, WARMUP_START_DATE
 
 DOIT_CONFIG = {
     "backend": "sqlite3",
     "dep_file": ".doit-db.sqlite",
-    "default_tasks": ["research"],
+    "default_tasks": ["submission"],
 }
 
 
 def task_config():
     """Create local data and output directories."""
-    data_dir = config("DATA_DIR")
-    output_dir = config("OUTPUT_DIR")
+    output_dir = Path("_output")
 
     def create_directories():
-        data_dir.mkdir(parents=True, exist_ok=True)
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
         output_dir.mkdir(parents=True, exist_ok=True)
 
     return {
         "actions": [create_directories],
-        "targets": [data_dir, output_dir],
+        "targets": [DATA_DIR, output_dir],
         "file_dep": ["src/settings.py"],
     }
 
 
 # Research tasks require licensed local WRDS extracts. CI uses `doit check`.
 # Explicit inputs prevent missing years from disappearing from glob dependencies.
-THIRTEEN_D = config("THIRTEEN_D_DIR")
-WRDS = Path("_data/wrds")
-SEC_13D_TEXT = [WRDS / "sec_13d_filings" / f"{year}.parquet" for year in range(2005, 2020)]
-CRSP_DAILY = [WRDS / "crsp_daily" / f"{year}.parquet" for year in range(2004, 2020)]
-ITI = Path("_data/public/iti_original_through_2019")
+THIRTEEN_D = THIRTEEN_D_DIR
+WRDS = DATA_DIR / "wrds"
+SEC_13D_TEXT = [WRDS / "sec_13d_filings" / f"{year}.parquet" for year in range(START_DATE.year, END_DATE.year + 1)]
+RESEARCH_YEARS = range(WARMUP_START_DATE.year, END_DATE.year + 1)
+CRSP_DAILY = [WRDS / "crsp_daily" / f"{year}.parquet" for year in RESEARCH_YEARS]
+INTRADAY_INDICATORS = [WRDS / "intraday_indicators" / f"{year}.parquet" for year in RESEARCH_YEARS]
+CRSP_TAQ_LINKS = [WRDS / "crsp_taq_links" / f"{year}.parquet" for year in RESEARCH_YEARS]
+FF4 = DATA_DIR / "public/ff4_daily_2004_2019.parquet"
+ITI = DATA_DIR / "public/iti_original_through_2019"
 ITI_PARTS = sorted(str(p) for p in ITI.glob("year=*/*.parquet"))
-SETTINGS_DEPS = ["src/settings.py"] + ([".env"] if Path(".env").exists() else [])
+SETTINGS_DEPS = ["src/settings.py"]
 
 
 def python_action(script, *args):
@@ -87,7 +87,7 @@ def task_data_status():
 
 
 def task_research():
-    """Default: validate inputs and build all currently implemented research outputs."""
+    """Build and validate the 13D labels and preliminary BFKR analysis from raw inputs."""
     return {"actions": None,
             "task_dep": ["preflight", "tests", "13d_validation", "13d_extraction_eval",
                          "bfkr_preview", "data_status", "build_summary"]}
@@ -110,7 +110,7 @@ def task_prepare_public():
     return {"actions": [python_action("src/prepare_public_data.py", "--force")],
             "task_dep": ["config"],
             "file_dep": ["src/prepare_public_data.py",
-                         *[Path("_data/public") / name for name in SOURCES if name.endswith(".zip")],
+                         *[(DATA_DIR / "public") / name for name in SOURCES if name.endswith(".zip")],
                          *([optional_zip] if optional_zip.exists() else [])],
             # Explicit preparation only; a data-only handoff need not include
             # the original multi-GB archives to rebuild research outputs.
@@ -228,14 +228,14 @@ def task_bfkr_news():
     return {
         "actions": [python_action('src/prepare_bfkr_news.py')],
         "file_dep": ["src/prepare_bfkr_news.py",
-                     "_data/public/InformationTradingVolatility_DataFile.csv",
+                     DATA_DIR / "public/InformationTradingVolatility_DataFile.csv",
                      WRDS / "crsp_names.parquet", WRDS / "compustat_earnings.parquet",
                      WRDS / "crsp_compustat_links.parquet"],
         "task_dep": ["bfkr_inputs"],
-        "targets": ["_data/derived/bfkr/news_daily.parquet",
-                    "_data/derived/bfkr/news_link_audit.parquet",
-                    "_data/derived/bfkr/earnings_unadjusted.parquet",
-                    "_data/derived/bfkr/manifest.json", "_output/bfkr_preparation.md"],
+        "targets": [DATA_DIR / "derived/bfkr/news_daily.parquet",
+                    DATA_DIR / "derived/bfkr/news_link_audit.parquet",
+                    DATA_DIR / "derived/bfkr/earnings_unadjusted.parquet",
+                    DATA_DIR / "derived/bfkr/manifest.json", "_output/bfkr_preparation.md"],
     }
 
 
@@ -243,18 +243,18 @@ def task_bfkr_preview():
     """Preliminary Figure 4(c), with raw earnings dates and incomplete sample screens."""
     return {
         "actions": [python_action('src/analyze_bfkr_news.py', '--preview')],
-        "file_dep": ["src/analyze_bfkr_news.py", "_data/derived/bfkr/news_daily.parquet",
-                     "_data/derived/bfkr/earnings_unadjusted.parquet", WRDS / "crsp_market.parquet",
+        "file_dep": ["src/analyze_bfkr_news.py", DATA_DIR / "derived/bfkr/news_daily.parquet",
+                     DATA_DIR / "derived/bfkr/earnings_unadjusted.parquet", WRDS / "crsp_market.parquet",
                      ITI / "manifest.json", *ITI_PARTS],
         "task_dep": ["bfkr_inputs"],
         "targets": ["_output/figure_04c_preview.png", "_output/figure_04c_preview.csv",
                     "_output/figure_04c_preview.md", "_output/figure_04c_preview.json",
-                    "_data/derived/bfkr/figure_04c_preview_sample.parquet"],
+                    DATA_DIR / "derived/bfkr/figure_04c_preview_sample.parquet"],
     }
 
 
 ## Replication exhibits from the posted ITI file. Not default tasks (need local WRDS data).
-PANEL = Path("_data/derived/panel")
+PANEL = DATA_DIR / "derived/panel"
 REPLICATION = Path("_output/replication")
 
 
@@ -262,8 +262,10 @@ def task_panel():
     """Build the daily and weekly stock panels (CRSP, TAQ indicators, posted ITI, annual PIN)."""
     return {
         "actions": [python_action("src/build_panel.py")],
-        "file_dep": ["src/build_panel.py", "src/paper_values.py", *CRSP_DAILY,
-                     Path("_data/public/pin_brown_annual_2004_2010.parquet")],
+        "file_dep": ["src/build_panel.py", "src/paper_values.py", *SETTINGS_DEPS,
+                     *CRSP_DAILY, WRDS / "crsp_names.parquet", WRDS / "crsp_delistings.parquet",
+                     *INTRADAY_INDICATORS, *CRSP_TAQ_LINKS, ITI / "manifest.json", *ITI_PARTS,
+                     DATA_DIR / "public/pin_brown_annual_2004_2010.parquet", FF4],
         "targets": [PANEL / "daily.parquet", PANEL / "weekly.parquet"],
     }
 
@@ -273,14 +275,15 @@ def task_replication():
     return {
         "actions": [python_action("src/replicate_exhibits.py")],
         "file_dep": ["src/replicate_exhibits.py", "src/regress.py", "src/paper_values.py",
-                     PANEL / "daily.parquet", PANEL / "weekly.parquet", REDUCED / "scores_manifest.json"],
+                     PANEL / "daily.parquet", PANEL / "weekly.parquet", REDUCED / "scores_manifest.json",
+                     FF4, WRDS / "sdc_ma.parquet", *SETTINGS_DEPS],
         "targets": [REPLICATION / f for f in ["table10.csv", "table10b.csv", "table11.csv", "table5.csv",
-                                              "figureIA5.csv"]],
+                                              "figureIA5.csv", "figureIA5.png"]],
     }
 
 
 # Insider and short-sale training samples, reduced-feature ITIs, Table 9.
-DERIVED = Path("_data/derived")
+DERIVED = DATA_DIR / "derived"
 REDUCED = DERIVED / "iti_reduced"
 LABEL_DEPS = ["src/label_samples.py", PANEL / "daily.parquet", *ITI_PARTS]
 REDUCED_MODELS = ["13D", "patient", "impatient", "insider", "insider_buy", "insider_sell", "short"]
@@ -311,8 +314,8 @@ def task_iid_features():
     return {
         "actions": [python_action("src/build_iid_features.py")],
         "file_dep": ["src/build_iid_features.py", "src/iti_features.py", PANEL / "daily.parquet", *CRSP_DAILY,
-                     *[WRDS / "intraday_indicators" / f"{y}.parquet" for y in range(2004, 2020)]],
-        "targets": [REDUCED / "features" / f"year={y}.parquet" for y in range(2005, 2020)],
+                     *INTRADAY_INDICATORS, *CRSP_TAQ_LINKS, *SETTINGS_DEPS],
+        "targets": [REDUCED / "features" / f"year={y}.parquet" for y in range(START_DATE.year, END_DATE.year + 1)],
     }
 
 
@@ -323,7 +326,7 @@ def task_iti_train_reduced():
         "file_dep": ["src/train_iti_reduced.py", "src/train_iti.py", "src/build_iid_features.py",
                      THIRTEEN_D / "labels_daily.parquet", DERIVED / "insider" / "labels_daily.parquet",
                      DERIVED / "short" / "labels_daily.parquet",
-                     *[REDUCED / "features" / f"year={y}.parquet" for y in range(2005, 2020)]],
+                     *[REDUCED / "features" / f"year={y}.parquet" for y in range(START_DATE.year, END_DATE.year + 1)]],
         "targets": [*[REDUCED / "oof" / f"{m}.parquet" for m in REDUCED_MODELS],
                     REDUCED / "scores_manifest.json", Path("_output/iti_reduced/models.json"),
                     Path("_output/iti_reduced/calibration.csv")],
@@ -342,7 +345,7 @@ def task_table9():
     }
 
 
-FIGURE4 = Path("_data/derived/figure4")
+FIGURE4 = DATA_DIR / "derived/figure4"
 FIGURE4_COMMON = ["src/replicate_figure4.py", "src/replicate_exhibits.py", "src/regress.py", "src/paper_values.py",
                   "src/build_panel.py", PANEL / "daily.parquet", WRDS / "compustat_earnings.parquet",
                   WRDS / "crsp_compustat_links.parquet"]
@@ -362,7 +365,7 @@ def task_figure4_c():
     """Figure 4(c): ITI(impatient) around BFKR news days, excluding earnings windows."""
     return {
         "actions": [python_action("src/replicate_figure4.py", "c")],
-        "file_dep": [*FIGURE4_COMMON, "src/analyze_bfkr_news.py", "_data/derived/bfkr/news_daily.parquet",
+        "file_dep": [*FIGURE4_COMMON, "src/analyze_bfkr_news.py", DATA_DIR / "derived/bfkr/news_daily.parquet",
                      WRDS / "crsp_market.parquet", FIGURE4 / "earnings_adjusted.parquet"],
         "task_dep": ["bfkr_inputs"],
         "targets": [REPLICATION / "figure4c.csv", FIGURE4 / "figure4c_sample.parquet",
@@ -396,17 +399,23 @@ def task_replication_notebook():
     """Execute the replication notebook and export it to HTML in _output/."""
     py = Path("src/01_iti_replication.ipynb.py")
     nb = py.with_suffix("")
+    published_nb = Path("_output") / nb.name
+
+    def publish_notebook():
+        move(nb, published_nb)
+
     return {
         "actions": [
             f"jupytext --to notebook --output {nb} {py}",
             f"jupyter nbconvert --execute --to notebook --ClearMetadataPreprocessor.enabled=True --inplace {nb}",
             f"jupyter nbconvert --to html --output-dir=_output {nb}",
-            f"mv {nb} _output/",
+            publish_notebook,
         ],
         "file_dep": [py, *[REPLICATION / f for f in ["table10.csv", "table11.csv", "table5.csv"]],
                      THIRTEEN_D / "labels_daily.parquet"],
-        "targets": [Path("_output/01_iti_replication.html")],
-        "clean": True,
+        # No clean: the committed notebook and HTML back the public site and
+        # cannot be rebuilt without licensed data.
+        "targets": [published_nb, Path("_output/01_iti_replication.html")],
     }
 
 
@@ -424,7 +433,20 @@ VALIDATION_INPUTS = [Path("_output/13d_label_validation.md"), *[Path("_output/ml
 REPORT_FIGURES = [Path("_output") / f for f in [
     "replication/figure1.png", "replication/figure2.png", "replication/figure3.png",
     "replication/figure4a.png", "replication/figure4b.png", "replication/figureIA5.png",
-    "figure_04c_preview.png", "13d_filing_car.png"]]
+    "replication/figure4c.png", "13d_filing_car.png", "replication/figure4.png",
+    "figure_04c_preview.png", "ml_model/score_agreement.png", "ml_model/score_distributions.png",
+    "ml_model/annual_comparison.png", "ml_model/model_performance.png",
+    "ml_model/heldout_diagnostics.png", "ml_model/earnings_comparison.png"]]
+REPORT_TABULAR_INPUTS = [REPLICATION / filename for filename in [
+    "table1_comparison.csv", "table2.csv", "table3.csv", "table4.csv", "tables_comparison.csv",
+    "table3_model_performance.csv", "table2_turnover_diagnostics.csv", "table2_turnover_sensitivity.csv",
+    "figure4_diagnosis.csv",
+    "figure4_subperiods.csv"]]
+REPORT_TABULAR_INPUTS.append(Path("data_manual/13d_audit/holdout_eval_frozen.md"))
+REPORT_TABLES = [REPORT_DIR / name for name in [
+    "table1.tex", "table2.tex", "table3.tex", "table4.tex", "table5.tex",
+    "table9.tex", "table10.tex", "table10b.tex", "table11.tex",
+    "diagnostic_tables.tex", "stats.tex"]]
 
 
 def committed_outputs_unchanged(paths):
@@ -463,7 +485,7 @@ def task_validation_exhibits():
     """Data-validation table and coverage figure from committed validation outputs."""
     return {
         "actions": [python_action("src/validation_exhibits.py")],
-        "file_dep": ["src/validation_exhibits.py"],
+        "file_dep": ["src/validation_exhibits.py", "src/settings.py"],
         "uptodate": [committed_outputs_unchanged(VALIDATION_INPUTS)],
         "targets": [REPORT_DIR / f for f in ["validation_table.tex", "validation_coverage.png",
                                              "validation_summary.json"]],
@@ -474,15 +496,16 @@ def task_report_tables():
     """Ours-vs-paper LaTeX tables and the number macros quoted in the report."""
     return {
         "actions": [python_action("src/report_latex_tables.py")],
-        "file_dep": ["src/report_latex_tables.py", "src/paper_values.py",
-                     REPORT_DIR / "scorecard.json", REPORT_DIR / "validation_summary.json"],
-        "uptodate": [committed_outputs_unchanged([*REPLICATION_CSVS, "_output/ml_model/model_performance.csv",
+        "file_dep": ["src/report_latex_tables.py", "src/paper_values.py", "src/settings.py",
+                     "src/iti_features.py", "src/build_iid_features.py",
+                     REPORT_DIR / "scorecard.csv", REPORT_DIR / "scorecard.json", REPORT_DIR / "validation_summary.json"],
+        "uptodate": [committed_outputs_unchanged([*REPLICATION_CSVS, *REPORT_TABULAR_INPUTS,
+                                                  "_output/ml_model/model_performance.csv",
                                                   "_output/ml_model/agreement_overall.csv",
                                                   REPLICATION / "insider_labels.json", REPLICATION / "short_labels.json",
                                                   "_output/iti_reduced/models.json",
                                                   "_output/iti_reduced/calibration.csv"])],
-        "targets": [REPORT_DIR / f for f in ["table5.tex", "table9.tex", "table10.tex", "table10b.tex",
-                                             "table11.tex", "stats.tex"]],
+        "targets": REPORT_TABLES,
     }
 
 
@@ -493,9 +516,7 @@ def task_report():
         "file_dep": ["reports/report.tex", "reports/bibliography.bib", ".latexmkrc",
                      REPORT_DIR / "scorecard.tex", REPORT_DIR / "scorecard.png",
                      REPORT_DIR / "validation_table.tex", REPORT_DIR / "validation_coverage.png",
-                     REPORT_DIR / "table5.tex", REPORT_DIR / "table9.tex", REPORT_DIR / "table10.tex",
-                     REPORT_DIR / "table10b.tex",
-                     REPORT_DIR / "table11.tex", REPORT_DIR / "stats.tex"],
+                     *REPORT_TABLES],
         # Figures included directly from _output/ (produced by data tasks).
         "uptodate": [committed_outputs_unchanged(REPORT_FIGURES)],
         "targets": ["reports/report.pdf"],
@@ -506,6 +527,11 @@ def task_report():
 def task_publish():
     """Clean-clone build: scorecard, validation exhibits, tests and report; no data needed."""
     return {"actions": None, "task_dep": ["report", "tests"]}
+
+
+def task_submission():
+    """Build the report, ChartBook site and credential-free tests from a clean clone."""
+    return {"actions": None, "task_dep": ["publish", "build_chartbook_site"]}
 
 
 def task_build_chartbook_site():
@@ -536,8 +562,8 @@ def task_build_chartbook_site():
     }
 
 
-# Explicit ML tasks: never added to default research or automatic downloads.
-ML_DATA = Path("_data/derived/ml_model")
+# Explicit ML tasks operate on previously acquired supplemental inputs.
+ML_DATA = DATA_DIR / "derived/ml_model"
 ML_OUT = Path("_output/ml_model")
 
 

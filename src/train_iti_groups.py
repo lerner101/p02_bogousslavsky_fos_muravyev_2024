@@ -31,9 +31,11 @@ from iti_features import ALLOW_MISSING, FEATURES, REQUIRED_FEATURES
 from iti_features import GROUPS
 from train_iti import classifier, metrics, select_params
 
+from settings import DATA_DIR, THIRTEEN_D_DIR, input_path_key
+
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "_data/derived/ml_model"
-LABELS = ROOT / "_data/derived/13d/labels_daily.parquet"
+DATA = DATA_DIR / "derived/ml_model"
+LABELS = THIRTEEN_D_DIR / "labels_daily.parquet"
 OUT = DATA / "group_oof_predictions.parquet"
 KEY = ["filing", "permno", "date"]
 
@@ -96,7 +98,7 @@ def main():
     args = parser.parse_args()
     sample, labels = load_sample()
     out = sample[[*KEY, "itrade", "outer_fold"]].copy()
-    fingerprint = {str(p.relative_to(ROOT)): sha256(p) for p in
+    fingerprint = {input_path_key(p): sha256(p) for p in
                    [DATA / "features.parquet", DATA / "oof_predictions.parquet", LABELS,
                     ROOT / "src/train_iti.py", Path(__file__), ROOT / "src/iti_features.py"]}
     report_path = DATA / "group_models.json"

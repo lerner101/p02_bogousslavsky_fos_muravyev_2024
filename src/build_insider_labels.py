@@ -40,14 +40,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from label_samples import (WRDS, authors_blank_days, link_cusip, overlap_with_authors,  # noqa: E402
                            stock_days, to_trading_day, window_mask)
 
+from settings import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "_data" / "derived" / "insider"
+OUT = DATA_DIR / "derived" / "insider"
 REPORT = ROOT / "_output" / "replication" / "insider_labels.json"
 FIRST_YEAR, LAST_YEAR = 2007, 2012   # classifiable start; paper's insider sample ends in 2012
 HISTORY_YEARS = 3
 
 
 def load_trades():
+    """Load the insider transaction records used to classify and label trading days."""
     cols = ["personid", "dcn", "seqnum", "cusip6", "cusip2", "trancode", "trandate", "cleanse"]
     parts = []
     for f in sorted((WRDS / "insider_transactions").glob("*.parquet")):
@@ -85,6 +88,7 @@ def classify(trades):
 
 
 def main():
+    """Construct insider labels and write the comparison with the authors’ sample."""
     trades = load_trades()
     kinds = classify(trades)
     t = trades[trades.year.between(FIRST_YEAR, LAST_YEAR)].merge(kinds, on=["personid", "year"], how="left")

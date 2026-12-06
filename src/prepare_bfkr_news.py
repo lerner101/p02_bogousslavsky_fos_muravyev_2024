@@ -11,10 +11,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from settings import DATA_DIR, input_path_key
+
 ROOT = Path(__file__).resolve().parents[1]
-WRDS = ROOT / "_data/wrds"
-OUT = ROOT / "_data/derived/bfkr"
-SOURCE = ROOT / "_data/public/InformationTradingVolatility_DataFile.csv"
+WRDS = DATA_DIR / "wrds"
+OUT = DATA_DIR / "derived/bfkr"
+SOURCE = DATA_DIR / "public/InformationTradingVolatility_DataFile.csv"
 
 
 def link_news(news, names):
@@ -75,7 +77,7 @@ def main():
     earnings.to_parquet(OUT / "earnings_unadjusted.parquet", index=False)
     yearly = linked.assign(year=linked.date.dt.year).groupby(["year", "link_status"]).size()
     metadata = {
-        "source": str(SOURCE.relative_to(ROOT)),
+        "source": input_path_key(SOURCE),
         "sha256": hashlib.sha256(SOURCE.read_bytes()).hexdigest(),
         "source_rows": len(news), "source_tickers": news.ticker.nunique(),
         "date_range": [str(news.date.min().date()), str(news.date.max().date())],

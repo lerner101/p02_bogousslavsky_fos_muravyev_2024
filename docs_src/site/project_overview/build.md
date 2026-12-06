@@ -1,34 +1,18 @@
 # Running and handing off the build
 
-## What plain doit does
+## Public and research builds
 
-After installing `requirements.txt`, run from the repository root:
+Run `python -m doit` after completing the README setup to build the PDF,
+ChartBook site and tests from the committed outputs under `_output/`.
 
-```bash
-python -m doit
-```
+Run `python -m doit research` to check local inputs and rebuild the
+Schedule 13D parsing, links, transactions, labels and evaluation, the
+preliminary BFKR chart, and the data inventory and build summary.
+Acquisition is available through explicit tasks. The original paper files,
+licensed source data, replication ZIP and local reference images stay outside
+Git. Paths below assume the default `DATA_DIR=_data`.
 
-`doit` and `python -m doit` use the same tasks; the latter makes the Python
-environment explicit. The default `research` task builds the **implemented**
-pipeline: input checks, tests, 13D parsing/linking/extraction/labels/validation,
-extractor evaluation, BFKR preparation and preliminary Figure 4(c), the data
-inventory and `_output/build_summary.md`. The build summary lists outputs and
-remaining screenshot work. Existing outputs are reused when their dependencies
-have not changed; preflight checks and tests run on each request.
-
-This is not a completed implementation of all thirteen screenshots. The news
-chart remains a preview, and features, model training and the remaining final
-exhibits remain unfinished. Successful execution of the implemented tasks must
-not be described as a completed paper replication.
-
-## Does the command include the data?
-
-**It uses local data; it does not download them automatically.** `_data/`,
-`_output/`, the supplied replication ZIP and local reference screenshots/PDFs
-are excluded from Git. A repository clone alone is not enough to run the
-research tasks. Do not include a teammate's credentials in a handoff.
-
-The default build currently requires:
+The research task requires:
 
 | Local input | Required scope |
 |---|---|
@@ -39,15 +23,9 @@ The default build currently requires:
 | `_data/public/InformationTradingVolatility_DataFile.csv` | BFKR public source CSV |
 
 Preflight checks validate completed Parquet footers, manifest row counts and
-the expected file years. They do not certify economic definitions or final
-sample equivalence. Partial `.part` files do not count. Current source readers
-use repository-local paths, so custom `DATA_DIR`, `OUTPUT_DIR` or
-`THIRTEEN_D_DIR` overrides are rejected by preflight to avoid mixing task
-dependencies and actual inputs.
-
-**As of November 8, this checkout lacks CRSP daily 2015–2019**, so its default
-build stops with an actionable missing-input message before building the 13D
-labels. The BFKR preview can run separately with its available inputs:
+the expected file years. Partial `.part` files do not count.
+Set `DATA_DIR` in `.env` to use an absolute path or a path relative to the
+repository. The BFKR preview can also run separately with its own inputs:
 
 ```bash
 python -m doit bfkr_preview
@@ -59,7 +37,7 @@ python -m doit bfkr_preview
 2. Supply the required local data in the paths above. A permitted data handoff
    must include each WRDS `.json` sidecar and the ITI preparation manifest, not
    just the Parquet files. Do not redistribute licensed data without permission.
-3. Run `python -m doit preflight` to verify the handoff, then `python -m doit`.
+3. Run `python -m doit preflight` to verify the handoff, then `python -m doit research`.
 4. Inspect `_output/build_summary.md` and the validation reports; share those
    reports with the code, subject to the applicable data restrictions.
 
@@ -70,13 +48,13 @@ python -m doit fetch_public
 python -m doit prepare_public
 # Configure your own WRDS username, libpq credentials and product access first:
 python -m doit collect_wrds
-python -m doit
+python -m doit research
 ```
 
 `fetch_public` downloads public archives and the BFKR CSV (roughly 1.5 GB total,
 skipping valid saved sources). `prepare_public` rebuilds the scoped public
 outputs from those archives. These are explicit setup tasks, not automatic
-dependencies of the default research build. Original archives need not be
+dependencies of the research build. Original archives need not be
 included in a data handoff if the required prepared data are already supplied.
 
 `collect_wrds` requests all currently implemented source groups, including some
@@ -96,15 +74,19 @@ The check task runs synthetic unit/build tests; it does not fetch data. If local
 filing extracts exist, the existing audit test also evaluates them. CI uses this
 path because GitHub Actions has neither licensed inputs nor WRDS credentials.
 
-## Report and site
+## Models and exhibits
+
+With complete local inputs, these tasks rebuild the analyses used in the report.
+The supplemental TAQ collection uses WRDS and has its own [acquisition guide](ml_model.md).
 
 ```bash
-python -m doit report
-python -m doit build_chartbook_site
+python -m doit iti_collect
+python -m doit iti_features iti_train iti_score iti_compare
+python -m doit iti_figures tables iti_train_groups table3 tables_report
+python -m doit figure4 figure4_diagnose insider_labels short_labels iid_features iti_train_reduced table9 replication
+python -m doit replication_notebook
+python -m doit
 ```
 
-These are separate publishing tasks. `report` needs `latexmk` and a LaTeX
-installation; the report is currently a skeleton. The ChartBook site task
-depends on the implemented research summary and needs the `chartbook` command.
-Neither publishing tool is required just to run the research tasks. Final
-report/exhibit integration must be added as the research is completed.
+The last command regenerates the report and site from the rebuilt artifacts.
+Use `python -m doit list` to find the task for an individual output.

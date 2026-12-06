@@ -11,10 +11,10 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from settings import config  # noqa: E402
+from settings import DATA_DIR, config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-WRDS = ROOT / "_data" / "wrds"
+WRDS = DATA_DIR / "wrds"
 
 
 def load_crsp_daily(permnos, columns=("permno", "date", "prc", "shrout", "vol", "ret")):

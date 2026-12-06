@@ -20,8 +20,10 @@ import psycopg2
 from psycopg2 import sql
 from dotenv import load_dotenv
 
+from settings import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
-DEST = ROOT / "_data" / "wrds"
+DEST = DATA_DIR / "wrds"
 BATCH_ROWS = 50000
 FAILURES = []
 
@@ -39,6 +41,7 @@ class Database:
 
 
 def connect():
+    """Open a read-only WRDS session using local libpq credentials."""
     load_dotenv(ROOT / ".env", override=False)
     username = os.environ.get("WRDS_USERNAME")
     host = "wrds-pgdata.wharton.upenn.edu"
@@ -167,6 +170,7 @@ def record_failure(db, name, exc, path):
 
 
 def columns(db, schema, table):
+    """List available columns for a WRDS table."""
     db.ensure_open()
     with db.conn.cursor() as cur:
         cur.execute(sql.SQL("SELECT * FROM {}.{} LIMIT 0").format(
@@ -175,6 +179,7 @@ def columns(db, schema, table):
 
 
 def main():
+    """Resume the selected annual or static WRDS extracts."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("groups", nargs="+", choices=["core", "indicators", "lending", "links", "sec"])
     parser.add_argument("--start-year", type=int, default=2004)

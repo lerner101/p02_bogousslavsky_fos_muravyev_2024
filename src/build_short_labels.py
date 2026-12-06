@@ -32,8 +32,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from label_samples import (WRDS, authors_blank_days, link_cusip, overlap_with_authors,  # noqa: E402
                            stock_days, window_mask)
 
+from settings import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "_data" / "derived" / "short"
+OUT = DATA_DIR / "derived" / "short"
 REPORT = ROOT / "_output" / "replication" / "short_labels.json"
 FULL_START, FULL_END = "2006-07-01", "2019-07-31"
 SAMPLE_START, SAMPLE_END = "2006-06-01", "2010-12-31"
@@ -69,6 +71,7 @@ def settlement_to_trade(dates, calendar):
 
 
 def main():
+    """Construct and summarize the Markit short-interest spike labels."""
     days = stock_days("2006-01-01", "2019-12-31", columns=("eligible", "shrout"))
     calendar = pd.DatetimeIndex(days.date.unique())
     m = load_markit(calendar)

@@ -23,13 +23,16 @@ from iti_features import (
     standardize,
 )
 
+from settings import DATA_DIR, END_DATE, THIRTEEN_D_DIR, WARMUP_START_DATE, input_path_key
+
 ROOT = Path(__file__).resolve().parents[1]
-WRDS = ROOT / "_data/wrds"
-DEST = ROOT / "_data/derived/ml_model"
+WRDS = DATA_DIR / "wrds"
+DEST = DATA_DIR / "derived/ml_model"
 OUT = ROOT / "_output/ml_model"
 
 
 def sha256(path):
+    """Compute the file digest in chunks so large inputs need not fit in memory."""
     h = hashlib.sha256()
     with open(path, "rb") as source:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
@@ -38,6 +41,7 @@ def sha256(path):
 
 
 def main():
+    """Build the full ITI model features and record their input fingerprints."""
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--allow-partial", action="store_true")
     args = ap.parse_args()
@@ -70,7 +74,7 @@ def main():
         raise ValueError("Duplicate supplemental stock-days")
     stocks = request.permno.astype(int).unique().tolist()
     frames = []
-    for year in range(2004, 2020):
+    for year in range(WARMUP_START_DATE.year, END_DATE.year + 1):
         d = pd.read_parquet(WRDS / f"crsp_daily/{year}.parquet", filters=[("permno", "in", stocks)],
                             columns=["permno", "date", "prc", "ret", "vol", "shrout", "cfacpr"])
         wanted = request.loc[request.date.dt.year.eq(year), ["permno", "date"]]
@@ -113,7 +117,7 @@ def main():
     features.to_parquet(DEST / "features.parquet", index=False)
     missingness = features.groupby(features.date.dt.year)[FEATURES].agg(lambda s: s.isna().mean()).T
     missingness.to_csv(OUT / "feature_missingness_by_year.csv")
-    labels = pd.read_parquet(ROOT / "_data/derived/13d/labels_daily.parquet")
+    labels = pd.read_parquet(THIRTEEN_D_DIR / "labels_daily.parquet")
     audit = labels.merge(features[["permno", "date", "complete", "all_41_complete"]], on=["permno", "date"], how="left", validate="many_to_one")
     audit["complete"] = audit.complete.astype("boolean").fillna(False)
     audit["all_41_complete"] = audit.all_41_complete.astype("boolean").fillna(False)
@@ -127,8 +131,8 @@ def main():
                 "partial_acquisition": bool(missing), "missing_dates": missing,
                 "feature_sha256": sha256(DEST / "features.parquet"),
                 "request_sha256": sha256(request_path),
-                "sources": {str(p.relative_to(ROOT)): sha256(p.with_suffix(".json")) for p in files},
-                "source_manifests": {str(p.relative_to(ROOT)): sha256(p) for p in source_meta}}
+                "sources": {input_path_key(p): sha256(p.with_suffix(".json")) for p in files},
+                "source_manifests": {input_path_key(p): sha256(p) for p in source_meta}}
     (DEST / "features_manifest.json").write_text(json.dumps(manifest, indent=2))
     print(f"Features: {len(features):,} stock-days; {features.complete.sum():,} complete; acquisition partial: {bool(missing)}")
 

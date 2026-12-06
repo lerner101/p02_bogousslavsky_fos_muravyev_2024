@@ -187,6 +187,9 @@ def test_group_prediction_fold_never_enters_model_or_tuning(monkeypatch):
 
 def test_group_checkpoint_preserves_completed_groups_and_rejects_changed_inputs(tmp_path, monkeypatch):
     import train_iti_groups as tg
+    import settings
+
+    monkeypatch.setattr(settings, 'BASE_DIR', tmp_path)
     monkeypatch.setattr(tg, 'ROOT', tmp_path)
     monkeypatch.setattr(tg, 'DATA', tmp_path)
     monkeypatch.setattr(tg, 'LABELS', tmp_path / 'labels.parquet')

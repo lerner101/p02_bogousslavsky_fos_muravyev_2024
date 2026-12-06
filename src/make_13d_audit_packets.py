@@ -30,7 +30,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from parse_13d_filings import split_documents  # noqa: E402
 from screen_13d import window_start_screens  # noqa: E402
-from settings import config  # noqa: E402
+from settings import DATA_DIR, config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 SEED = 32800
@@ -91,7 +91,7 @@ def main():
     packets = config("OUTPUT_DIR") / ("13d_holdout_packets" if holdout else "13d_audit_packets")
     packets.mkdir(parents=True, exist_ok=True)
     for year, accs in sample.groupby(sample.filing_date.dt.year).accession:
-        src = pd.read_parquet(ROOT / "_data" / "wrds" / "sec_13d_filings" / f"{year}.parquet",
+        src = pd.read_parquet(DATA_DIR / "wrds" / "sec_13d_filings" / f"{year}.parquet",
                               columns=["accession", "filing"]).set_index("accession")
         for acc in accs:
             (packets / f"{acc}.txt").write_text(packet_text(src.loc[acc, "filing"]), encoding="utf-8")

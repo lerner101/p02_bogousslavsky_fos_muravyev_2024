@@ -30,26 +30,28 @@ import paper_values as pv  # noqa: E402
 from build_panel import winsorize  # noqa: E402
 from paper_values import ITI_NAMES  # noqa: E402
 from regress import fe_ols, fe_ols_chunked, newey_west_mean  # noqa: E402
-from settings import config  # noqa: E402
+from settings import DATA_DIR, config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-PANEL = ROOT / "_data" / "derived" / "panel"
-WRDS = ROOT / "_data" / "wrds"
+PANEL = DATA_DIR / "derived" / "panel"
+WRDS = DATA_DIR / "wrds"
 OUT = ROOT / "_output" / "replication"
 # Posted ITI ends 7/2019 in the paper; local data start in 2005 (2004 is warm-up).
 SAMPLE_START = config("START_DATE").strftime("%Y-%m-%d")
 SAMPLE_END = config("PAPER_END_DATE").strftime("%Y-%m-%d")
-REDUCED_SCORES = ROOT / "_data" / "derived" / "iti_reduced" / "scores"
+REDUCED_SCORES = DATA_DIR / "derived" / "iti_reduced" / "scores"
 BUY_SELL = ["ITI_r(insider, buy)", "ITI_r(insider, sell)"]
 DAYS = pv.DAYS
 
 
 def load_daily(columns):
+    """Read the requested daily panel columns within the paper comparison window."""
     d = pd.read_parquet(PANEL / "daily.parquet", columns=list(dict.fromkeys(["permno", "date", *columns])))
     return d[(d.date >= SAMPLE_START) & (d.date <= SAMPLE_END)]
 
 
 def stack(results):
+    """Turn fitted regression coefficients and sample statistics into exhibit rows."""
     rows = []
     for col, (tab, stats) in results.items():
         for var, r in tab.iterrows():
@@ -126,9 +128,10 @@ def table10b(base, controls):
 
 
 def table11():
+    """Form prior-week ITI portfolios and compute returns and factor alphas."""
     w = pd.read_parquet(PANEL / "weekly.parquet", columns=["permno", "week", "date", "fwd_ret", *ITI_NAMES])
     w = w[(w.date >= SAMPLE_START) & (w.date <= SAMPLE_END)].dropna(subset=["fwd_ret"])
-    ff = pd.read_parquet(ROOT / "_data" / "public" / "ff4_daily_2004_2019.parquet")
+    ff = pd.read_parquet(DATA_DIR / "public" / "ff4_daily_2004_2019.parquet")
     ff["date"] = pd.to_datetime(ff.date)
     # Factor returns over the same skip-a-day, 21-trading-day window on the market calendar.
     cal = ff.set_index("date")
@@ -164,6 +167,7 @@ def table11():
 
 
 def table5():
+    """Estimate next-day return reversal with interactions for ITI and liquidity controls."""
     cols = ["ret", "ret_next", "eligible", "ITI(13D)", "turn", "rvol", "es", "pi", "depth", "oi", "absoi"]
     d = load_daily(cols)
     d = d[d.eligible].dropna(subset=["ret", "ret_next", "ITI(13D)"]).drop(columns="eligible")
@@ -217,6 +221,7 @@ def day0_after(d, dates):
 
 
 def earnings_events(d):
+    """Align earnings dates to the eligible trading-day sequence."""
     e = pd.read_parquet(WRDS / "compustat_earnings.parquet", columns=["gvkey", "rdq"])
     lk = pd.read_parquet(WRDS / "crsp_compustat_links.parquet",
                          columns=["gvkey", "lpermno", "linktype", "linkprim", "linkdt", "linkenddt"])
@@ -300,6 +305,7 @@ def ma_events(d):
 
 
 def figia5():
+    """Build abnormal ITI around public-target merger announcements."""
     d = load_daily(["eligible", "vol", "ret", "ITI(13D)"]).sort_values(["permno", "date"])
     ev = ma_events(d)
     ev = ev[(ev.day0 >= SAMPLE_START) & (ev.day0 <= SAMPLE_END)]
@@ -312,6 +318,7 @@ def figia5():
 
 
 def main():
+    """Run the requested exhibit analyses and export their results."""
     OUT.mkdir(parents=True, exist_ok=True)
     wanted = sys.argv[1:] or ["table10", "table11", "table5", "figia5"]
     for name in wanted:

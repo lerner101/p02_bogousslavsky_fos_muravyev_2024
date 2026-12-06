@@ -28,7 +28,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from screen_13d import load_crsp_daily  # noqa: E402
-from settings import config  # noqa: E402
+from settings import DATA_DIR, START_DATE, config  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 PAPER = {  # target values from the paper / authors' code
@@ -71,7 +71,7 @@ def label_stats(lab):
 
 
 def posted_iti(lab):
-    files = sorted((ROOT / "_data" / "public" / "iti_original_through_2019").glob("year=*/*.parquet"))
+    files = sorted((DATA_DIR / "public" / "iti_original_through_2019").glob("year=*/*.parquet"))
     if not files:
         return None
     years = set(lab.date.dt.year)
@@ -97,7 +97,7 @@ def authors_comparison(events):
     if not path.exists():
         return ["", "Authors' windows not recovered (run src/authors_13d_windows.py).", ""]
     w = pd.read_parquet(path)
-    w = w[(w.end >= "2005-01-01") & (w.end.dt.year <= config("PAPER_13D_LAST_YEAR"))].reset_index(drop=True)
+    w = w[(w.end >= START_DATE) & (w.end.dt.year <= config("PAPER_13D_LAST_YEAR"))].reset_index(drop=True)
     ev = events[events.permno.notna()].copy()
     ev["permno"] = ev.permno.astype("int64")
     m = w.reset_index(names="wid").merge(ev[["permno", "filing_date", "included", "exclusion_reason"]],
@@ -125,7 +125,7 @@ def authors_comparison(events):
 
 
 def car_around_filing(events, crsp, pre=40, post=10):
-    mkt = pd.read_parquet(ROOT / "_data" / "wrds" / "crsp_market.parquet", columns=["date", "vwretd"])
+    mkt = pd.read_parquet(DATA_DIR / "wrds" / "crsp_market.parquet", columns=["date", "vwretd"])
     r = crsp[["permno", "date", "ret"]].merge(mkt, on="date")
     r["ex"] = pd.to_numeric(r.ret, errors="coerce") - r.vwretd
     paths = []

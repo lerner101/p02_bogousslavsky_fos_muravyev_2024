@@ -1,8 +1,7 @@
 """LaTeX tables and number macros for reports/report.tex, from committed outputs.
 
-Every statistic quoted in the report comes from this file's outputs:
-_output/report/table{5,10,11}.tex (ours vs paper side by side) and
-_output/report/stats.tex (\\newcommand macros for numbers used in the text).
+The report imports generated replication tables, diagnostic tables and text statistics
+from _output/report/.
 Run after replication_scorecard.py and validation_exhibits.py.
 
 Run: python src/report_latex_tables.py
@@ -16,6 +15,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import paper_values as pv  # noqa: E402
+from settings import END_DATE, START_DATE, config  # noqa: E402
+from build_iid_features import FEATURES as REDUCED_FEATURES  # noqa: E402
+from iti_features import FEATURES  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "_output"
@@ -24,10 +26,12 @@ REPORT = OUTPUT / "report"
 
 
 def tex_name(s):
+    s = s.replace("&", r"\&").replace("#", r"\#")
     return s.replace("%", r"\%").replace("*", r"$\times$").replace("_", r"\_")
 
 
 def regression_table(csv, paper, path, decimals=4, spec=None):
+    """Format project estimates beside the corresponding published values."""
     t = pd.read_csv(csv)
     if spec is not None:
         t = t[t.spec == spec]
@@ -54,7 +58,150 @@ def regression_table(csv, paper, path, decimals=4, spec=None):
     path.write_text("\n".join(lines) + "\n")
 
 
+def fmt_num(x):
+    """Format a number for a table cell without scientific notation leaking as plain text.
+
+    Whole numbers print as integers with thousands separators, small magnitudes
+    as LaTeX powers of ten, and everything else with five significant digits.
+    """
+    if pd.isna(x):
+        return "--"
+    x = float(x)
+    if x.is_integer() and abs(x) >= 1000:
+        return f"{int(x):,}"
+    if x != 0 and (abs(x) < 1e-3 or abs(x) >= 1e7):
+        mantissa, exponent = f"{x:.3e}".split("e")
+        return rf"${mantissa}\times10^{{{int(exponent)}}}$"
+    text = f"{x:,.5g}" if abs(x) < 1e5 else f"{x:,.0f}"
+    return text
+
+
+def latex_frame(frame):
+    """Render a frame to tabular code: labels escaped, numeric cells via fmt_num."""
+    frame = frame.copy()
+    numeric = frame.select_dtypes("number").columns
+    for column in numeric:
+        frame[column] = frame[column].map(fmt_num)
+    other = [c for c in frame.columns if c not in numeric]
+    for column in other:
+        frame[column] = frame[column].map(lambda v: "--" if pd.isna(v) else tex_name(str(v)))
+    frame.columns = [tex_name(str(c)) for c in frame.columns]
+    return frame.to_latex(index=False, escape=False, column_format="l" + "r" * (frame.shape[1] - 1))
+
+
+def dataframe_table(frame, path):
+    """Write a TeX table with escaped labels and readable numeric precision."""
+    path.write_text(latex_frame(frame), encoding="utf-8")
+
+
+def initial_replication_tables():
+    """Render the descriptive table and every fitted specification in Tables 2–4."""
+    summary = pd.read_csv(REPL / "table1_comparison.csv")
+    columns = {"variable": "Variable", "n": "Rows", "mean": "Mean", "sd": "SD",
+               "sd_within": "Within SD", "p50": "Median", "paper_mean": "Paper mean"}
+    dataframe_table(summary[list(columns)].rename(columns=columns), REPORT / "table1.tex")
+    benchmarks = pd.read_csv(REPL / "tables_comparison.csv", dtype={"column": str})
+    for number in (2, 3, 4):
+        estimates = pd.read_csv(REPL / f"table{number}.csv", dtype={"column": str})
+        paper = benchmarks.loc[benchmarks.table.eq(number)].drop(columns="table")
+        comparison = estimates.merge(paper[["column", "variable", "paper_coef", "paper_t"]],
+                                     on=["column", "variable"], how="left", validate="one_to_one")
+        comparison["Project"] = [
+            f"{fmt_num(estimate)} ({t:.2f})" if pd.notna(t) else fmt_num(estimate)
+            for estimate, t in zip(comparison.coef, comparison.t)
+        ]
+        comparison["Paper"] = [
+            f"{fmt_num(estimate)} ({t:.2f})" if pd.notna(t) else fmt_num(estimate)
+            for estimate, t in zip(comparison.paper_coef, comparison.paper_t)
+        ]
+        comparison["Estimate"] = [
+            project if pd.isna(benchmark) else f"{project} / {paper}"
+            for project, paper, benchmark in zip(comparison.Project, comparison.Paper, comparison.paper_coef)
+        ]
+        matrix = comparison.pivot(index="variable", columns="column", values="Estimate")
+        matrix = matrix.reindex(index=estimates.variable.unique(), columns=estimates.column.unique())
+        dataframe_table(matrix.rename_axis("Term").reset_index(), REPORT / f"table{number}.tex")
+
+
+def diagnostic_tables():
+    """Typeset compact audit, sample, sensitivity and calibration outputs."""
+    specs = {
+        "label_audit": (
+            # Frozen single-run score; the doit output was rescored after fixes.
+            ROOT / "data_manual" / "13d_audit" / "holdout_eval_frozen.md",
+            "Out-of-sample extraction accuracy: the extractor was scored once on 15 held-out "
+            "filings before any further change. Two fixes prompted by these misses were applied "
+            "afterward, so rescoring the same filings would no longer be out-of-sample. The "
+            "reference transcription was independent of the extractor and awaits human verification.",
+        ),
+        "model_performance": (
+            OUTPUT / "ml_model/model_performance.csv",
+            "Calendar-fold evaluation measures performance on unseen filing windows. "
+            "The author-window subset has higher pooled discrimination than the primary sample.",
+        ),
+        "group_performance": (
+            REPL / "table3_model_performance.csv",
+            "The volume features are the strongest standalone group by ROC AUC.",
+        ),
+        "turnover_diagnostics": (
+            REPL / "table2_turnover_diagnostics.csv",
+            "The dollar-volume proxy has a much larger extreme tail than share turnover, "
+            "and both definitions flag quantities that merit a filing-level check.",
+        ),
+        "turnover_sensitivity": (
+            REPL / "table2_turnover_sensitivity.csv",
+            "Turnover-based estimates are sensitive to unusually large reported trades. "
+            "The same six specifications are compared after winsorizing or dropping turnover above one.",
+        ),
+        "portfolio_deciles": (
+            REPL / "table11.csv",
+            "Monthly returns and four-factor alphas across all deciles. The ITI(13D) and "
+            "ITI(impatient) spreads are more pronounced than the insider and short-interest spreads.",
+        ),
+        "earnings_specifications": (
+            REPL / "figure4_diagnosis.csv",
+            "The day-zero earnings coefficient changes little as the event-time sequence and controls are refined.",
+        ),
+        "earnings_subperiods": (
+            REPL / "figure4_subperiods.csv",
+            "Large earnings surprises have a stronger day-zero ITI response than small surprises in each subperiod.",
+        ),
+        "reduced_calibration": (
+            OUTPUT / "iti_reduced/calibration.csv",
+            "Reduced-feature impatient and short-sale scores correlate more strongly with the posted "
+            "measures than the reduced-feature insider score.",
+        ),
+    }
+    lines = []
+    for name, (source, caption) in specs.items():
+        if source.suffix == ".md":
+            # Use the compact summary above the filing-level audit export.
+            summary = source.read_text(encoding="utf-8").split("## By filing", 1)[0]
+            rows = [line.strip("| ").split("|") for line in summary.splitlines() if line.startswith("|")]
+            frame = pd.DataFrame([[value.strip() for value in row] for row in rows[2:]],
+                                 columns=[value.strip() for value in rows[0]])
+        else:
+            frame = pd.read_csv(source)
+        if name == "turnover_sensitivity":
+            frame = frame.loc[frame.variable.isin(["ITI", "Obs.", "Adj. R2 (within)"])]
+        if name == "portfolio_deciles":
+            frame = frame.pivot(index="portfolio", columns="measure", values="alpha")
+            frame = (100 * frame.reindex(["Low", *map(str, range(2, 10)), "High", "H-L"])).reset_index()
+            caption = "Monthly four-factor alphas, in percent, across all deciles. " + caption.split(". ", 1)[1]
+        if name == "earnings_specifications":
+            frame = frame.loc[:, ["step", "day0_coef", "day_minus1_coef", "day1_coef", "nobs"]]
+        if name == "earnings_subperiods":
+            frame = frame.loc[:, ["period", "group", "day0_coef", "day0_se", "n_events"]]
+        frame.columns = frame.columns.str.replace("_", " ")
+        lines.extend([r"\begin{table}[H]", r"\centering\small", rf"\caption{{{caption}}}",
+                      r"\resizebox{\textwidth}{!}{" +
+                      latex_frame(frame).strip() +
+                      "}", r"\end{table}"])
+    (REPORT / "diagnostic_tables.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def table11(path):
+    """Format the return and alpha comparisons for ITI portfolios."""
     t = pd.read_csv(REPL / "table11.csv")
     lines = [r"\begin{tabular}{lrrrrrrrr}", r"\toprule",
              r" & \multicolumn{4}{c}{Raw return} & \multicolumn{4}{c}{FF4 alpha} \\",
@@ -74,7 +221,9 @@ def table11(path):
 
 
 def stats(path):
+    """Generate the numerical values cited in the report text and captions."""
     card = json.loads((REPORT / "scorecard.json").read_text())
+    estimates = pd.read_csv(REPORT / "scorecard.csv").set_index(["exhibit", "item"])
     val = json.loads((REPORT / "validation_summary.json").read_text())
     perf = pd.read_csv(OUTPUT / "ml_model" / "model_performance.csv")
     pooled = perf[(perf["sample"] == "primary") & (perf.fold == "pooled")].iloc[0]
@@ -84,6 +233,7 @@ def stats(path):
     c1 = t10[(t10.column == "1") & (t10.variable == "ITI(13D)")].iloc[0]
     t11 = pd.read_csv(REPL / "table11.csv").set_index(["measure", "portfolio"])
     f4a = pd.read_csv(REPL / "figure4a.csv").set_index("day")
+    f4c = pd.read_csv(REPL / "figure4c.csv").set_index("day")
     ia5 = pd.read_csv(REPL / "figureIA5.csv").set_index("day")
     f1 = pd.read_csv(REPL / "figure1.csv")
     c6 = t10[t10.column == "6"].set_index("variable")
@@ -99,7 +249,28 @@ def stats(path):
     sho = json.loads((REPL / "short_labels.json").read_text())
     red = json.loads((OUTPUT / "iti_reduced" / "models.json").read_text())
     cal = pd.read_csv(OUTPUT / "iti_reduced" / "calibration.csv").set_index("measure")
+    alpha = t11.loc[("ITI(13D)", "H-L"), "alpha"]
     macros = {
+        "SampleYears": f"{START_DATE.year}--{END_DATE.year}",
+        "TrainingEndYear": config("PAPER_13D_LAST_YEAR"),
+        "FullFeatures": len(FEATURES),
+        "ReducedFeatures": len(REDUCED_FEATURES),
+        "AlphaRatio": f"{alpha / pv.TABLE11_ALPHA['ITI(13D)'][-1]:.2f}",
+        "TenRatioPercent": f"{100 * c1.coef / pv.TABLE10[1]['ITI(13D)'][0]:.0f}",
+        "SmallEarningsRatio": f"{estimates.loc[('Figure 4(b)', 'small day -1'), 'ratio']:.2f}",
+        "SpreadInteractionRatio": f"{estimates.loc[('Table 5', 'col 3: ret*ES%'), 'ratio']:.2f}",
+        "SpreadInteractionPaperT": f"{pv.TABLE5[3]['ret*ES%'][1]:.2f}",
+        "TrainingCoverageFloor": f"{100 * val['tolerances']['min_input_coverage']:.0f}",
+        "NewsDayZero": f"{f4c.loc[0, 'coef']:.3f}",
+        "NewsDayZeroPaper": f"{f4c.loc[0, 'paper']:.3f}",
+        "NewsDays": f"{int(f4c.loc[0, 'n_news_days']):,}",
+        "InsiderPaperShare": f"{pv.INSIDER_SAMPLE['trade_day_share'] * 100:.0f}",
+        "NineImpOnePaper": f"{pv.TABLE9[1]['ITI(impatient)'][0]:.3f}",
+        "NineImpTwoPaper": f"{pv.TABLE9[2]['ITI(impatient)'][0]:.3f}",
+        "NineInsiderRatio": f"{t9.loc[(3, 'ITI(insider)'), 'coef'] / pv.TABLE9[3]['ITI(insider)'][0]:.1f}",
+        "TenBuyPaper": f"{pv.TABLE10B[1]['ITI(insider, buy)'][0]:.4f}",
+        "TenBuySellPaperP": f"{pv.TABLE10B_BUY_SELL_P:.2f}",
+
         "ScoreScored": card["scored"], "ScorePassed": card["passed"],
         "ScoreBand": f"{card['ratio_band']:g}",
         "TrainRows": f"{int(pooled.rows):,}", "ModelAUC": f"{pooled.roc_auc:.3f}",
@@ -141,7 +312,10 @@ def stats(path):
 
 
 def main():
+    """Regenerate the LaTeX tables and statistic macros for the report."""
     REPORT.mkdir(parents=True, exist_ok=True)
+    initial_replication_tables()
+    diagnostic_tables()
     regression_table(REPL / "table5.csv", pv.TABLE5, REPORT / "table5.tex", decimals=3)
     regression_table(REPL / "table10.csv", pv.TABLE10, REPORT / "table10.tex")
     regression_table(REPL / "table10b.csv", pv.TABLE10B, REPORT / "table10b.tex")

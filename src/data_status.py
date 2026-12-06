@@ -6,12 +6,14 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from settings import DATA_DIR
+
 ROOT = Path(__file__).resolve().parents[1]
 END_YEAR = 2019
 
 
 def main():
-    data = ROOT / "_data"
+    data = DATA_DIR
     wrds = data / "wrds"
     groups = {}
     failures = []
