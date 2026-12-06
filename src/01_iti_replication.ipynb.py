@@ -211,17 +211,53 @@ Image(REP / "figureIA5.png", width=700)
 # The post-announcement jump replicates and is larger than the paper's; the paper's
 # small pre-announcement run-up (days −5 to −1) does not appear in our sample.
 #
-# ## 7. Not replicated, and what is needed
+# ## 7. What is replicated, and what is not
 #
-# | Exhibit | Missing input |
-# |---|---|
-# | Our own ITI model; Tables 2–4, 7, 8; rest of Table 6 | TAQ-built daily features and controls (compute on WRDS, ~2–4 GB) |
-# | Table 10 col 6 | Brown–Hillegeist annual PIN (authors' replication ZIP) |
-# | Table 10 Panel B | ITI(insider buy/sell): not posted; needs our own model |
-# | Lambda in Tables 5, 10 controls | Kyle's lambda from TAQ trades |
-# | Table 6 cols 5–6 | Regressions on the BFKR news panel (inputs now built for Figure 4(c)) |
-# | Table 6 col 7 | Ahern (2020) illegal insider trades |
-# | Table 9 | BCL measure |
-# | Insider-trained ITI from scratch | Insider trades before 2004 (routine vs opportunistic) |
-# | Exact 13D sample | Authors' `sc13_1994_2018.dta` (not public) |
-# | Full 1993–2019 period | All inputs for 1993–2004 (~30–40 GB) |
+# Our assigned exhibits are Tables 1–5 and 9–11, Figures 1–4 and Figure IA.5.
+# Every one of them is now built; the scorecard compares each number with the
+# paper. What remains differs from the paper because an input is missing.
+#
+# | Item | Status | What is missing or different |
+# |---|---|---|
+# | Our own ITI(13D) model; Tables 1–4 | Replicated | Bounded 2005–2018 training sample, not 1994–2018 |
+# | Table 10, column 6 (annual PIN) | Replicated | PIN sample 2005–2011 (paper: 1993–2010) |
+# | Table 10, Panel B (insider buy/sell) | Replicated | Our reduced-feature models, 2007–2012 insider sample |
+# | Kyle's lambda in Table 10 controls | Replicated | — |
+# | Kyle's lambda in Table 5 controls | Partly | Table 5 still uses the intraday-indicator price impact in its place |
+# | Figure 4(c) (news days) | Replicated | BFKR news file, 2005–2015 (paper: 2000–2015) |
+# | Table 9 | Replicated except the BCL row | No public source for the BCL measure |
+# | Insider-trained ITI | Partly | Our own labels and models for 2007–2012; no pre-2004 insider history |
+# | Exact 13D sample | Not possible | Authors' `sc13_1994_2018.dta` is not public; we rebuild labels from filing text |
+# | Full 1993–2019 period | Not done | Inputs before 2004 not collected (~30–40 GB) |
+# | Tables 6–8 | Not assigned | Outside our replication targets |
+#
+# ## 8. Update: Table 11 after publication (2020–2024)
+#
+# The authors' extended ITI release runs through December 2024. `doit update`
+# rebuilds the weekly panel for 2019–2024 from CRSP and that release
+# (`build_panel.py --update`) and reruns Table 11 with the replication code
+# (`src/update_exhibits.py`). The last formation week is the last one whose
+# holding month ends inside the data.
+
+# %%
+UPD = ROOT / "_output" / "update"
+comparison = pd.read_csv(UPD / "table11_comparison.csv").set_index("measure")
+cols = ["paper_alpha", "paper_alpha_t", "replication_alpha", "replication_alpha_t",
+        "update_alpha", "update_alpha_t"]
+display(Markdown("**High-minus-low FF4 alpha, % per month (t-statistics)**"))
+(comparison[cols].mul([100, 1, 100, 1, 100, 1])
+ .rename(columns=lambda c: c.replace("replication", "ours 2005–2019")
+         .replace("update", "update 2020–2024").replace("paper", "paper 1993–2019").replace("_", " ")))
+
+# %%
+by_year = pd.read_csv(UPD / "hl_by_year.csv")
+display(by_year.pivot(index="year", columns="measure", values="alpha").mul(100).round(2))
+Image(UPD / "hl_by_year.png", width=900)
+
+# %% [markdown]
+# Out of sample the ITI(13D) and ITI(impatient) spreads keep the paper's sign but
+# lose significance, and most of what remains comes from one or two years.
+# ITI(insider) reverses sign. Return predictability from ITI was already smaller
+# after 2005 than in the paper's full sample, and it has weakened further since
+# publication. Tables 5 and 10 and Figure 4 are not yet updated: they need the WRDS
+# Intraday Indicators controls and CRSP–TAQ links for 2020–2024.

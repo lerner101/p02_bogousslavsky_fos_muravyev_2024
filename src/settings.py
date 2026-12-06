@@ -116,6 +116,11 @@ START_DATE = datetime(2005, 1, 1)
 WARMUP_START_DATE = datetime(2004, 1, 1)
 PAPER_END_DATE = datetime(2019, 7, 31)
 END_DATE = datetime(2019, 12, 31)
+# Post-publication update: the authors' extended ITI release ends in December 2024.
+# UPDATE_WARMUP_START_DATE gives the panel a year of history for lagged controls.
+UPDATE_WARMUP_START_DATE = datetime(2019, 1, 1)
+UPDATE_START_DATE = datetime(2020, 1, 1)
+UPDATE_END_DATE = datetime(2024, 12, 31)
 
 # Paper Sections 1–2 and 4.1, footnote 5, and the 1994–2018 training sample.
 ANALYSIS_SETTINGS = {
@@ -123,6 +128,9 @@ ANALYSIS_SETTINGS = {
     "WARMUP_START_DATE": WARMUP_START_DATE,
     "PAPER_END_DATE": PAPER_END_DATE,
     "END_DATE": END_DATE,
+    "UPDATE_WARMUP_START_DATE": UPDATE_WARMUP_START_DATE,
+    "UPDATE_START_DATE": UPDATE_START_DATE,
+    "UPDATE_END_DATE": UPDATE_END_DATE,
     "WINDOW_CALENDAR_DAYS": 60,
     "IMPATIENT_CALENDAR_DAYS": 20,
     "MIN_PRICE": 5.0,

@@ -254,7 +254,7 @@ samples and trained our own models.
 \begin{itemize}
 \item \textbf{Insider sample.} Non-routine insider trades in the sense of
 Cohen, Malloy, and Pomorski, counting unclassified insiders as non-routine as
-the authors' input file does. The sample covers 2007--2012 and has
+the authors' input file does. The sample covers \InsiderYears{} and has
 \InsiderTradeShare\% trade days (paper: \InsiderPaperShare\%). It recovers \InsiderRecall\% of
 the authors' sample, which we infer from the blanks; the strict CMP rule
 recovers \InsiderStrictRecall\%.
@@ -278,7 +278,7 @@ tolerance.
 \centering\scriptsize
 \caption{Table 9: informed-trade indicators on ITIs, PIN-type measures,
 controls and fixed effects (filing FE in columns 1--2, stock FE in 3--4); NYSE,
-2005--2012. ITI(impatient) is \NineImpOne{} and \NineImpTwo{} in the 13D
+\NineYears{}. ITI(impatient) is \NineImpOne{} and \NineImpTwo{} in the 13D
 columns (paper: \NineImpOnePaper{} and \NineImpTwoPaper{}). BCL is not publicly available.}
 \resizebox{\textwidth}{!}{\input{../_output/report/table9.tex}}
 \end{table}
@@ -291,10 +291,10 @@ effects, stock/week clustered $t$-statistics. Controls include Kyle's lambda,
 as in the authors' code. ITI(13D) predicts returns with a coefficient of
 \TenCoef{} ($t=\TenT$), \TenRatioPercent\% of the paper's value, and ITI(impatient)
 dominates ITI(patient), as in the paper. ITI(insider) does not predict returns
-in our \SampleYears{} window. Column 6 adds the Brown--Hillegeist PIN (2005--2011,
+in our \SampleYears{} window. Column 6 adds the Brown--Hillegeist PIN (\PinYears{},
 \TenSixObs{} stock-weeks): ITI(13D) is \TenSixCoef{} ($t=\TenSixT$). PIN is
 \TenSixPin{} ($t=\TenSixPinT$), against an insignificant positive value in the
-paper's 1993--2010 sample.}
+paper's \PaperPinYears{} sample.}
 \resizebox{\textwidth}{!}{\input{../_output/report/table10.tex}}
 \end{table}
 
@@ -303,7 +303,7 @@ paper's 1993--2010 sample.}
 \caption{Table 10 Panel (b): ITI trained separately on non-routine insider
 purchases and sales (our reduced-feature models; the authors do not post
 them). ITI(insider, buy) has the paper's sign and size, \TenBuyCoef{}
-($t=\TenBuyT$) against \TenBuyPaper{}. Our 2007--2012 sample has only \InsiderBuyDays{}
+($t=\TenBuyT$) against \TenBuyPaper{}. Our \InsiderYears{} sample has only \InsiderBuyDays{}
 purchase days (out-of-fold AUC \ReducedBuyAUC), so the test of equal buy and
 sell coefficients is not significant ($p=\TenBuySellP$; paper about \TenBuySellPaperP{}).}
 \resizebox{0.8\textwidth}{!}{\input{../_output/report/table10b.tex}}
@@ -320,11 +320,50 @@ the paper's. ITI(short) is insignificant in both samples.}
 \end{table}
 
 \section{Updated Results}
-% TODO (update): rerun Tables 5, 10, 11 and Figure 4 through the latest data
-% using the authors' extended ITI release (1993-2024) once CRSP 2020-2024 is
-% collected. See TODO.md.
-The update is in progress: the authors' refreshed ITI release runs through 2024,
-and extending the panel requires CRSP and TAQ indicators for 2020--2024.
+The paper's sample ends in July 2019. The authors have since posted an extended
+ITI release through December 2024, built with the same method. We rerun Table 11
+on \UpdateYears{} with the same code as the replication: weekly decile sorts on
+prior-week ITI, next-month returns skipping a day, and four-factor alphas with
+Newey--West $t$-statistics. The update panel uses CRSP daily data and the
+extended ITI vintage; it has \UpdateWeeks{} formation weeks (the last on
+\UpdateLastWeek{}, the final week whose holding month ends inside the data) and
+\UpdateStockWeeks{} stock-weeks.
+
+\textbf{Did the result hold?} Only weakly. The ITI(13D) long--short alpha is
+\UpdateAlpha\% a month ($t=\UpdateAlphaT$), close to our 2005--2019 estimate
+but no longer significant, and positive in only \UpdatePositiveYears{} of
+\UpdateYearCount{} years; most of it comes from \UpdateBestYear{}
+(\UpdateBestAlpha\%, $t=\UpdateBestAlphaT$). ITI(impatient), the strongest
+measure in the paper, keeps a positive alpha of \UpdateImpAlpha\%
+($t=\UpdateImpAlphaT$). ITI(insider) reverses sign, \UpdateInsAlpha\%
+($t=\UpdateInsAlphaT$). Return predictability from ITI was already smaller
+after 2005 than in the paper's full sample, and it has weakened further since
+publication.
+
+\begin{table}[H]
+\centering\scriptsize
+\caption{Table 11 after publication: high-minus-low decile spreads in percent
+per month ($t$-statistics in parentheses), in the paper, in our 2005--2019
+replication and in the \UpdateYears{} update on the authors' extended ITI. The
+takeaway is that ITI(13D) and ITI(impatient) keep the paper's sign out of
+sample but lose significance, and ITI(insider) turns negative.}
+\resizebox{\textwidth}{!}{\input{../_output/report/table11_update.tex}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{update/hl_by_year.png}
+\caption{High-minus-low four-factor alpha by formation year, \UpdateYears{}
+(bars), against the paper's full-sample alpha (dashed) and our 2005--2019
+replication (dotted). The post-publication spread is erratic: one or two strong
+years carry most of it, so a single-period average
+overstates how reliably ITI sorts predict returns today.}
+\end{figure}
+
+The update covers Table 11 only. Tables 5 and 10 and Figure 4 need the WRDS
+Intraday Indicators controls and the CRSP--TAQ links for \UpdateYears{}, which
+were not available for this build. Updating them needs those extracts and the
+same window switch in the remaining exhibit scripts.
 
 \section{Extension: a published ITI replication monitor}
 Our extension is a ChartBook website, built by the pipeline and published on

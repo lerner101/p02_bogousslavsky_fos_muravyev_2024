@@ -22,7 +22,12 @@ Outputs in _data/derived/panel/:
 The weekly stage reads daily.parquet back, so it can be rebuilt alone and the
 full daily frame is never held twice.
 
-Run: python src/build_panel.py [daily] [weekly]   (default: both)
+With --update the same steps build the 2019-2024 post-publication panel in
+_data/derived/panel_update/ from the authors' extended ITI vintage and the
+update factor file (prepare_public_data.py --update). TAQ controls are joined
+where their extracts exist and left missing otherwise; Table 11 does not use them.
+
+Run: python src/build_panel.py [daily] [weekly] [--update]   (default: both)
 """
 
 import sys
@@ -34,13 +39,27 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from paper_values import ITI_NAMES  # noqa: E402
 
-from settings import DATA_DIR, END_DATE, WARMUP_START_DATE
+from settings import DATA_DIR, END_DATE, UPDATE_END_DATE, UPDATE_WARMUP_START_DATE, WARMUP_START_DATE
 
 ROOT = Path(__file__).resolve().parents[1]
 WRDS = DATA_DIR / "wrds"
 PUBLIC = DATA_DIR / "public"
 OUT = DATA_DIR / "derived" / "panel"
 YEARS = range(WARMUP_START_DATE.year, END_DATE.year + 1)
+ITI_DIR = PUBLIC / "iti_original_through_2019"
+FF_FILE = PUBLIC / "ff4_daily_2004_2019.parquet"
+TAQ_REQUIRED = True
+TAQ_COLUMNS = ["es", "pi", "depth", "rvol", "lambda", "oi", "absoi"]
+
+
+def use_update_window():
+    """Point the builders at the 2019-2024 update inputs and output folder."""
+    global OUT, YEARS, ITI_DIR, FF_FILE, TAQ_REQUIRED
+    OUT = DATA_DIR / "derived" / "panel_update"
+    YEARS = range(UPDATE_WARMUP_START_DATE.year, UPDATE_END_DATE.year + 1)
+    ITI_DIR = PUBLIC / "iti_extended_update"
+    FF_FILE = PUBLIC / "ff4_daily_update.parquet"
+    TAQ_REQUIRED = False
 MIN_PRICE, MIN_MCAP = 5.0, 100e6
 SKIP, HORIZON = 1, 21  # skip one trading day, then a 21-trading-day month
 
@@ -111,7 +130,7 @@ def taq_controls(year):
 
 def load_iti():
     """Read the prepared ITI partitions for the configured panel years."""
-    parts = [pd.read_parquet(PUBLIC / "iti_original_through_2019" / f"year={y}") for y in YEARS]
+    parts = [pd.read_parquet(ITI_DIR / f"year={y}") for y in YEARS]
     iti = pd.concat(parts, ignore_index=True)
     iti["permno"] = iti.permno.astype("int64")
     iti["date"] = pd.to_datetime(iti.date)
@@ -213,7 +232,11 @@ def build_daily():
     d["fwd_ret"], d["ret_next"] = forward_returns(d)
     print("CRSP common stock days:", len(d), flush=True)
 
-    taq = pd.concat([taq_controls(y) for y in YEARS], ignore_index=True)
+    taq_years = [y for y in YEARS if TAQ_REQUIRED or all(
+        (WRDS / folder / f"{y}.parquet").exists() for folder in ("intraday_indicators", "crsp_taq_links"))]
+    print("TAQ control years:", taq_years or "none", flush=True)
+    taq = pd.concat([taq_controls(y) for y in taq_years], ignore_index=True) if taq_years else \
+        pd.DataFrame(columns=["permno", "date", *TAQ_COLUMNS]).astype({"permno": "int64", "date": "datetime64[ns]"})
     for c in taq.columns.drop(["permno", "date"]):
         taq[c] = taq[c].astype("float32")
     d = d.merge(taq, on=["permno", "date"], how="left")
@@ -227,7 +250,11 @@ def build_daily():
 
 def annual_pin():
     """Brown-Hillegeist PIN of year t-1 for days in year t (authors' yearpin merge)."""
-    pin = pd.read_parquet(PUBLIC / "pin_brown_annual_2004_2010.parquet", columns=["permno", "yearpin", "pinesas"])
+    path = PUBLIC / "pin_brown_annual_2004_2010.parquet"
+    if not TAQ_REQUIRED and not path.exists():  # update window: PIN ends in 2010
+        return pd.DataFrame({"permno": pd.Series(dtype="int64"), "year": pd.Series(dtype="int64"),
+                             "pinesas": pd.Series(dtype="float64")})
+    pin = pd.read_parquet(path, columns=["permno", "yearpin", "pinesas"])
     pin["permno"] = pin.permno.astype("int64")
     pin["year"] = pin.yearpin.astype(int) + 1
     return pin.drop(columns="yearpin").drop_duplicates(["permno", "year"])
@@ -237,7 +264,7 @@ def build_weekly():
     """Aggregate the daily panel and construct the forward-return pricing sample."""
     cols = ["permno", "date", "ret", "prc", "vol", "mcap", "es", "lambda", "eligible", "fwd_ret", *ITI_NAMES]
     d = pd.read_parquet(OUT / "daily.parquet", columns=cols)
-    ff = pd.read_parquet(PUBLIC / "ff4_daily_2004_2019.parquet")
+    ff = pd.read_parquet(FF_FILE)
     ff["date"] = pd.to_datetime(ff.date)
     mc = monthly_controls(d, ff)
 
@@ -272,7 +299,11 @@ def build_weekly():
 
 def main():
     """Write the daily and weekly analysis panels."""
-    stages = sys.argv[1:] or ["daily", "weekly"]
+    args = sys.argv[1:]
+    if "--update" in args:
+        use_update_window()
+        args.remove("--update")
+    stages = args or ["daily", "weekly"]
     if "daily" in stages:
         build_daily()
     if "weekly" in stages:
