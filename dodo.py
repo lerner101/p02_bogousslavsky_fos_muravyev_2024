@@ -442,7 +442,7 @@ REPORT_TABULAR_INPUTS = [REPLICATION / filename for filename in [
     "table3_model_performance.csv", "table2_turnover_diagnostics.csv", "table2_turnover_sensitivity.csv",
     "figure4_diagnosis.csv",
     "figure4_subperiods.csv"]]
-REPORT_TABULAR_INPUTS.append(Path("_output/13d_extraction_eval_holdout.md"))
+REPORT_TABULAR_INPUTS.append(Path("data_manual/13d_audit/holdout_eval_frozen.md"))
 REPORT_TABLES = [REPORT_DIR / name for name in [
     "table1.tex", "table2.tex", "table3.tex", "table4.tex", "table5.tex",
     "table9.tex", "table10.tex", "table10b.tex", "table11.tex",

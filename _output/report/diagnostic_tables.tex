@@ -1,15 +1,15 @@
 \begin{table}[H]
 \centering\small
-\caption{The holdout extraction audit agrees most closely on trade days for open-market transactions. The reference transcription was independent of the extractor and awaits human verification.}
+\caption{Out-of-sample extraction accuracy: the extractor was scored once on 15 held-out filings before any further change. Two fixes prompted by these misses were applied afterward, so rescoring the same filings would no longer be out-of-sample. The reference transcription was independent of the extractor and awaits human verification.}
 \resizebox{\textwidth}{!}{\begin{tabular}{lrrrrr}
 \toprule
 Level & Matched & True & Extracted & Recall & Precision \\
 \midrule
-rows, all & 102 & 121 & 102 & 84.3\% & 100.0\% \\
-rows, open-market non-derivative & 102 & 104 & 102 & 98.1\% & 100.0\% \\
-rows, open-market, inside window & 102 & 104 & 102 & 98.1\% & 100.0\% \\
-trade days, all & 78 & 87 & 78 & 89.7\% & 100.0\% \\
-trade days, open-market & 78 & 78 & 78 & 100.0\% & 100.0\% \\
+rows, all & 88 & 121 & 94 & 72.7\% & 93.6\% \\
+rows, open-market non-derivative & 88 & 104 & 94 & 84.6\% & 93.6\% \\
+rows, open-market, inside window & 88 & 104 & 94 & 84.6\% & 93.6\% \\
+trade days, all & 70 & 87 & 70 & 80.5\% & 100.0\% \\
+trade days, open-market & 70 & 78 & 70 & 89.7\% & 100.0\% \\
 \bottomrule
 \end{tabular}}
 \end{table}

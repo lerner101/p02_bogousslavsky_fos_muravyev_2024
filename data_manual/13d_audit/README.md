@@ -9,6 +9,7 @@ are public SEC documents, so these transcriptions may be committed.
 |---|---|---|
 | `audit_filings.csv`, `audit_transactions.csv` | 30 filings, 2 per filing year 2005–2019 | **Tuning**: the extractor was developed against these, so their scores are in-sample |
 | `holdout_filings.csv`, `holdout_transactions.csv` | 15 filings, 1 per year, different seed, excluding the tuning sample | **Holdout**: scored once with the frozen extractor before any further change |
+| `holdout_eval_frozen.md` | Holdout scores from that single run (2026-11-06), before the two fixes it prompted | The honest out-of-sample score, used in the report. `doit 13d_extraction_eval` rescores the current extractor into `_output/13d_extraction_eval_holdout.md`, which is no longer out-of-sample |
 
 Both are drawn by `src/make_13d_audit_packets.py` (seed 32800 and 32801) from filings
 that link to CRSP common stock and pass the price ≥ $5 and market cap ≥ $100M screens.

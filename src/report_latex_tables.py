@@ -127,9 +127,12 @@ def diagnostic_tables():
     """Typeset compact audit, sample, sensitivity and calibration outputs."""
     specs = {
         "label_audit": (
-            OUTPUT / "13d_extraction_eval_holdout.md",
-            "The holdout extraction audit agrees most closely on trade days for open-market transactions. "
-            "The reference transcription was independent of the extractor and awaits human verification.",
+            # Frozen single-run score; the doit output was rescored after fixes.
+            ROOT / "data_manual" / "13d_audit" / "holdout_eval_frozen.md",
+            "Out-of-sample extraction accuracy: the extractor was scored once on 15 held-out "
+            "filings before any further change. Two fixes prompted by these misses were applied "
+            "afterward, so rescoring the same filings would no longer be out-of-sample. The "
+            "reference transcription was independent of the extractor and awaits human verification.",
         ),
         "model_performance": (
             OUTPUT / "ml_model/model_performance.csv",
