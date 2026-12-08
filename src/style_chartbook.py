@@ -28,6 +28,52 @@ EMOJI = re.compile(
 )
 RASTER_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 DIAGNOSTIC_CHARTS = {"scorecard", "validation_coverage"}
+# Report figures shown on the Exhibits page as plain images, without a ChartBook chart
+# page or dataframe: (id, section, name, description, committed path).
+IMAGE_FIGURES = [
+    ("figure2", "figures", "Figure 2: partial dependence on volume and volatility",
+     "Predicted ITI rises with volume as in the paper; unlike the paper it is flat in volatility.",
+     "_output/replication/figure2.png"),
+    ("figure3", "figures", "Figure 3: surrogate decision trees",
+     "A depth-3 tree explains 76% of our ITI; it splits first on illiquidity, the paper's on volume.",
+     "_output/replication/figure3.png"),
+    ("filing_car_13d", "diagnostics", "13D filing abnormal return",
+     "Market-adjusted return jumps about 3% at our rebuilt 13D filing dates (n = 1,952).",
+     "_output/13d_filing_car.png"),
+    ("model_performance", "diagnostics", "Model performance against the paper",
+     "Held-out ROC AUC, log loss and MAE of our ITI(13D) model against Table IA.6.",
+     "_output/ml_model/model_performance.png"),
+    ("heldout_diagnostics", "diagnostics", "Held-out score diagnostics",
+     "Held-out ITI on trade and non-trade days, and held-out AUC by year.",
+     "_output/ml_model/heldout_diagnostics.png"),
+    ("score_agreement", "diagnostics", "Our ITI(13D) against the authors'",
+     "Same stock-days outside training windows: clear positive relation, compressed range.",
+     "_output/ml_model/score_agreement.png"),
+    ("score_distributions", "diagnostics", "Score distributions",
+     "Our scores are concentrated in a narrower range than the authors' on identical stock-days.",
+     "_output/ml_model/score_distributions.png"),
+    ("annual_comparison", "diagnostics", "Annual comparison with the authors' ITI",
+     "Mean score and yearly correlation between our ITI(13D) and the authors'.",
+     "_output/ml_model/annual_comparison.png"),
+    ("earnings_comparison", "diagnostics", "Earnings response: our ITI against the authors'",
+     "The Figure 4(a) regression run with both scores on the same stock-days.",
+     "_output/ml_model/earnings_comparison.png"),
+    ("figure4_combined", "diagnostics", "Figure 4: panels (a) to (c) combined",
+     "The three event-study panels of Figure 4 on one page.",
+     "_output/replication/figure4.png"),
+    ("figure4c_preview", "diagnostics", "Preliminary Figure 4(c)",
+     "Early news-day estimate with raw earnings dates and no control screen; close to the final.",
+     "_output/figure_04c_preview.png"),
+]
+# Report order of every figure in each Exhibits section.
+SECTION_ORDER = {
+    "figures": ["figure1", "figure2", "figure3", "figure4a", "figure4b", "figure4c",
+                "figureIA5", "update_hl_by_year"],
+    "diagnostics": ["validation_coverage", "filing_car_13d", "scorecard", "model_performance",
+                    "heldout_diagnostics", "score_agreement", "score_distributions",
+                    "annual_comparison", "earnings_comparison", "figure4_combined",
+                    "figure4c_preview"],
+}
 DECIMAL = re.compile(r"[+-]?\d+(?:\.\d+(?:[eE][+-]?\d+)?|[eE][+-]?\d+)")
 
 
@@ -99,7 +145,28 @@ def style_chart(soup, page, asset, name):
     frame.insert_after(link)
 
 
-def style_exhibits(soup, page, charts, tables):
+def gallery_id(item):
+    link = item.select_one(".ablog-post-title > a")
+    return item.get("data-figure") or Path(urlsplit(link["href"]).path).stem.rsplit(".", 1)[-1]
+
+
+def image_item(soup, page, asset, name, description, figure_id):
+    """A gallery entry whose thumbnail and title open the PNG itself."""
+    item = soup.new_tag("li", attrs={"class": "ablog-post", "data-figure": figure_id})
+    title = soup.new_tag("p", attrs={"class": "ablog-post-title"})
+    link = soup.new_tag("a", href=relative_url(asset, page))
+    preview = soup.new_tag("span", attrs={"class": "iti-chart-preview"})
+    preview.append(chart_image(soup, relative_url(asset, page), "", lazy=True))
+    link.append(preview)
+    link.append(name)
+    title.append(link)
+    excerpt = soup.new_tag("p", attrs={"class": "ablog-post-excerpt"})
+    excerpt.string = description
+    item.extend((title, excerpt))
+    return item
+
+
+def style_exhibits(soup, page, charts, tables, images):
     gallery = soup.select_one("article ul.postlist")
     if gallery is None:
         raise ValueError(f"Chart list not found in {page}")
@@ -154,6 +221,16 @@ def style_exhibits(soup, page, charts, tables):
         chart_id = Path(urlsplit(link["href"]).path).stem.rsplit(".", 1)[-1]
         if chart_id in DIAGNOSTIC_CHARTS:
             diagnostics.append(link.find_parent("li").extract())
+    lists = {"figures": gallery, "diagnostics": diagnostics}
+    for figure_id, (section, asset, name, description) in images.items():
+        lists[section].append(image_item(soup, page, asset, name, description, figure_id))
+    for section, items in lists.items():
+        rank = {figure_id: i for i, figure_id in enumerate(SECTION_ORDER[section])}
+        entries = items.find_all("li", recursive=False)
+        if unknown := [gallery_id(li) for li in entries if gallery_id(li) not in rank]:
+            raise ValueError(f"No report position for {', '.join(unknown)} in {section}")
+        for item in sorted(entries, key=lambda li: rank[gallery_id(li)]):
+            items.append(item.extract())
     sections["figures"].append(gallery.extract())
 
 
@@ -220,6 +297,11 @@ def main():
             destination = assets / f"{chart_id}{source.suffix.lower()}"
             shutil.copyfile(source, destination)
             charts[chart_id] = (destination, entry["name"])
+    images = {}
+    for figure_id, section, name, description, path in IMAGE_FIGURES:
+        destination = assets / f"{figure_id}.png"
+        shutil.copyfile(ROOT / path, destination)
+        images[figure_id] = (section, destination, name, description)
 
     stylesheet = SITE / "_static" / "iti.css"
     if not stylesheet.is_file():
@@ -245,7 +327,7 @@ def main():
         if path == SITE / "index.html":
             style_home(soup, manifest["project"])
         elif path == SITE / "cb" / "charts.html":
-            style_exhibits(soup, path, charts, tables)
+            style_exhibits(soup, path, charts, tables, images)
         elif path in tables:
             style_result_table(soup, path, tables[path])
         elif path.parent == SITE / "cb" / "charts":

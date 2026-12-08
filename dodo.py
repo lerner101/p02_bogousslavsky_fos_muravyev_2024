@@ -585,13 +585,15 @@ def task_submission():
 
 def task_build_chartbook_site():
     """Build the public project site into docs/ from committed outputs; no data needed."""
+    from style_chartbook import IMAGE_FIGURES
+
     def exhibits_unchanged(task, values):
         manifest = tomllib.loads(Path("chartbook.toml").read_text(encoding="utf-8"))
         exhibits = [
             Path(entry["path"])
             for section in ("charts", "dataframes", "notebooks")
             for entry in manifest[section].values()
-        ]
+        ] + [Path(figure[-1]) for figure in IMAGE_FIGURES]
         return committed_outputs_unchanged(exhibits)(task, values)
 
     return {
